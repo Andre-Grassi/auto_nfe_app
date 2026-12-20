@@ -7,6 +7,7 @@ dependencies = [
     "auto-nfe @ file:///F:/Dev/nfe_automatico",
     "flet>=0.80.1",
     "tomli-w>=1.2.0",
+    "keyring>=25,<26",  # Senhas no Gerenciador de Credenciais do Windows
     "setuptools>=80.0",
 ]
 

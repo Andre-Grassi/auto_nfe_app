@@ -3,11 +3,13 @@ Componente genérico de diálogo para edição de arquivos TOML.
 Suporta seções com campos key-value e tabelas com linhas editáveis.
 """
 
+import copy
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 import flet as ft
 
 from components.file_input import FileInput, FileType
+from config import credentials
 
 try:
     import tomllib
@@ -31,6 +33,12 @@ class FieldConfig:
     width: int | None = None
     file_picker: bool = False  # Adiciona botão para selecionar arquivo
     folder_picker: bool = False  # Adiciona botão para selecionar pasta
+    # Se definido, o valor fica no Gerenciador de Credenciais do Windows, e
+    # não no .toml. Recebe o registro (seção ou linha) e devolve a chave do
+    # cofre, ou None se o registro ainda não tem como ser identificado.
+    secret_key: Callable[[dict], str | None] | None = None
+    # Mensagem quando secret_key devolve None mas há senha para guardar
+    secret_key_missing: str = "Preencha a identificação para guardar a senha"
 
 
 @dataclass
@@ -132,7 +140,7 @@ class TomlEditorDialog:
         return self._data
 
     def _load_data(self):
-        """Carrega dados do arquivo TOML."""
+        """Carrega dados do arquivo TOML e as senhas do cofre do Windows."""
         try:
             with open(self._file_path, "rb") as f:
                 self._data = tomllib.load(f)
@@ -141,6 +149,64 @@ class TomlEditorDialog:
         except Exception as ex:
             print(f"Erro ao ler {self._file_path}: {ex}")
             self._data = {}
+
+        # Senhas ficam no cofre; o .toml só tem o resto. Guarda as chaves
+        # carregadas para apagar do cofre o que for removido ao salvar.
+        self._loaded_secret_keys: set[str] = set()
+        for record, field_cfg in self._secret_fields():
+            key = field_cfg.secret_key(record)
+            secret = credentials.get_secret(key)
+            if key and secret:
+                self._loaded_secret_keys.add(key)
+                record[field_cfg.key] = secret
+
+    def _secret_fields(self):
+        """Pares (registro, campo) de todos os campos guardados no cofre."""
+        for cfg in self._config:
+            if isinstance(cfg, SectionConfig):
+                record = self._data.setdefault(cfg.key, {})
+                for field_cfg in cfg.fields:
+                    if field_cfg.secret_key:
+                        yield record, field_cfg
+            elif isinstance(cfg, TableConfig):
+                rows = self._data.get(cfg.key, [])
+                if not isinstance(rows, list):
+                    continue
+                for record in rows:
+                    for field_cfg in cfg.columns:
+                        if field_cfg.secret_key:
+                            yield record, field_cfg
+
+    def _store_secrets(self) -> str | None:
+        """Move as senhas para o cofre e as tira do .toml.
+
+        Returns:
+            Mensagem de erro se alguma senha não puder ser guardada.
+        """
+        pending = []
+        for record, field_cfg in self._secret_fields():
+            value = str(record.get(field_cfg.key, "") or "")
+            key = field_cfg.secret_key(record)
+            if value and not key:
+                return field_cfg.secret_key_missing
+            pending.append((record, field_cfg, key, value))
+
+        kept_keys = set()
+        for record, field_cfg, key, value in pending:
+            if not key:
+                continue
+            if value and not credentials.set_secret(key, value):
+                # Cofre indisponível: mantém no arquivo para não perder a senha
+                continue
+            if value:
+                kept_keys.add(key)
+            record[field_cfg.key] = ""
+
+        # Empresas removidas ou com CNPJ alterado: a senha antiga é apagada
+        # do cofre só depois que o arquivo for gravado (ver _save)
+        self._stale_secret_keys = self._loaded_secret_keys - kept_keys
+        self._loaded_secret_keys = kept_keys
+        return None
 
     def _save(self, e):
         """Salva dados no arquivo TOML."""
@@ -159,11 +225,22 @@ class TomlEditorDialog:
                     if ref_key in self._field_refs:
                         self._data[cfg.key][field_cfg.key] = self._field_refs[ref_key].value
 
+        snapshot = copy.deepcopy(self._data)
+        error = self._store_secrets()
+        if error:
+            self._data = snapshot
+            self._page.show_dialog(ft.SnackBar(ft.Text(error)))
+            return
+
         try:
             with open(self._file_path, "wb") as f:
                 tomli_w.dump(self._data, f)
             print(f"Dados salvos em: {self._file_path}")
+            for old_key in self._stale_secret_keys:
+                credentials.delete_secret(old_key)
         except Exception as ex:
+            # Volta as senhas para a memória: o diálogo continua aberto
+            self._data = snapshot
             # Mantém o diálogo aberto para o usuário não perder o que digitou
             self._page.show_dialog(
                 ft.SnackBar(ft.Text(f"Não foi possível salvar: {ex}"))

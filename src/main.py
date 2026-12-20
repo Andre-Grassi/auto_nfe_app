@@ -61,6 +61,7 @@ try:
 
     logger.info("Importando config.template_utils...")
     from config.template_utils import ensure_config_file
+    from config.credentials import migrate_plaintext_passwords
 
     logger.info(f"APPDATA_DIR: {APPDATA_DIR}")
 
@@ -91,6 +92,11 @@ async def main(page: ft.Page):
         logger.info(f"Criado: {EMPRESAS_NFSE_PATH}")
     if ensure_config_file(EMPRESAS_NFE_PATH, "empresas_nfe_template.toml"):
         logger.info(f"Criado: {EMPRESAS_NFE_PATH}")
+
+    # Senhas saem dos .toml e vão para o Gerenciador de Credenciais do Windows
+    moved = migrate_plaintext_passwords(PROFILE_PATH, EMPRESAS_NFE_PATH)
+    if moved:
+        logger.info(f"{moved} senha(s) movida(s) para o Gerenciador de Credenciais")
 
     build_shell(page, LOG_DIR)
     logger.info("Inicializando aplicação...")

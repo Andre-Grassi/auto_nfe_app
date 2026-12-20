@@ -17,6 +17,7 @@ from components.toml_editor_dialog import (
     SectionConfig,
     FieldConfig,
 )
+from config import credentials
 from config.paths import PROFILE_PATH, EMPRESAS_NFSE_PATH
 
 DATE_FORMAT = "%d/%m/%Y"
@@ -58,7 +59,13 @@ class NfseWebForm(ft.Column):
                     label="Acesso ao e-Nota",
                     fields=[
                         FieldConfig(key="usuario", label="Usuário"),
-                        FieldConfig(key="senha", label="Senha", password=True),
+                        FieldConfig(
+                            key="senha",
+                            label="Senha",
+                            password=True,
+                            # Guardada no Gerenciador de Credenciais do Windows
+                            secret_key=lambda _: credentials.ENOTA_KEY,
+                        ),
                         FieldConfig(
                             key="pasta_relatorio",
                             label="Pasta para salvar",
@@ -320,7 +327,10 @@ class NfseWebForm(ft.Column):
             return value
 
         self.usuario_input.value = real(nfse_data.get("usuario"))
-        self.senha_input.value = real(nfse_data.get("senha"))
+        # Senha vem do cofre do Windows (o .toml antigo pode ainda ter uma)
+        self.senha_input.value = credentials.get_secret(credentials.ENOTA_KEY) or real(
+            nfse_data.get("senha")
+        )
         folder = real(nfse_data.get("pasta_relatorio"))
         if folder:
             self.download_folder_input.value = folder

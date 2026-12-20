@@ -15,6 +15,7 @@ from components.toml_editor_dialog import (
     TableConfig,
     FieldConfig,
 )
+from config import credentials
 from config.paths import EMPRESAS_NFE_PATH
 
 # CNPJ do modelo criado na primeira execução: não é uma empresa de verdade
@@ -47,7 +48,20 @@ class PlanilhaForm(ft.Column):
                         FieldConfig(key="nome", label="Nome", expand=True),
                         FieldConfig(key="cnpj_cpf", label="CNPJ/CPF", width=150),
                         FieldConfig(key="caminho_certificado", label="Certificado", file_picker=True),
-                        FieldConfig(key="senha", label="Senha do certificado", password=True, width=120),
+                        FieldConfig(
+                            key="senha",
+                            label="Senha do certificado",
+                            password=True,
+                            width=120,
+                            # Guardada no Gerenciador de Credenciais do Windows
+                            secret_key=lambda row: credentials.certificate_key(
+                                row.get("cnpj_cpf", "")
+                            ),
+                            secret_key_missing=(
+                                "Preencha o CNPJ/CPF da empresa para guardar "
+                                "a senha do certificado"
+                            ),
+                        ),
                         FieldConfig(key="caminho_relacao", label="Planilha", file_picker=True),
                         FieldConfig(key="pasta_xml", label="Pasta dos XMLs", folder_picker=True),
                     ],
@@ -150,7 +164,10 @@ class PlanilhaForm(ft.Column):
     def _fill_from_profile(self, profile: dict):
         """Preenche os campos com os dados da empresa."""
         self.cnpj_cpf_input.value = profile.get("cnpj_cpf", "")
-        self.password_input.value = profile.get("senha", "")
+        # Senha vem do cofre do Windows (o .toml antigo pode ainda ter uma)
+        self.password_input.value = credentials.get_secret(
+            credentials.certificate_key(profile.get("cnpj_cpf", ""))
+        ) or (profile.get("senha", "") if credentials.is_real_password(profile.get("senha")) else "")
         self.cert_input.value = profile.get("caminho_certificado", "")
         self.sheet_input.value = profile.get("caminho_relacao", "")
         self.folder_input.value = profile.get("pasta_xml", "")
