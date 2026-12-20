@@ -69,6 +69,7 @@ class TomlEditorDialog:
         file_path: str,
         title: str = "Editar Configurações",
         config: list[SectionConfig | TableConfig] | None = None,
+        on_saved=None,
     ):
         """
         Args:
@@ -76,7 +77,9 @@ class TomlEditorDialog:
             file_path: Caminho para o arquivo TOML.
             title: Título do diálogo.
             config: Lista de SectionConfig/TableConfig para renderizar.
+            on_saved: Função chamada sem argumentos depois de salvar com sucesso.
         """
+        self._on_saved = on_saved
         self._page = page
         self._file_path = file_path
         self._config = config or []
@@ -161,9 +164,15 @@ class TomlEditorDialog:
                 tomli_w.dump(self._data, f)
             print(f"Dados salvos em: {self._file_path}")
         except Exception as ex:
-            print(f"Erro ao salvar: {ex}")
+            # Mantém o diálogo aberto para o usuário não perder o que digitou
+            self._page.show_dialog(
+                ft.SnackBar(ft.Text(f"Não foi possível salvar: {ex}"))
+            )
+            return
 
         self._page.pop_dialog()
+        if self._on_saved:
+            self._on_saved()
 
     def _close(self, e):
         """Fecha o diálogo sem salvar."""
@@ -358,6 +367,8 @@ class TomlEditorDialog:
                     expand=field_cfg.expand,
                     width=field_cfg.width,
                     border_color=ft.Colors.OUTLINE_VARIANT,
+                    password=field_cfg.password,
+                    can_reveal_password=field_cfg.password,
                     on_change=lambda e, idx=index, c=cfg, f=field_cfg: self._update_table_field(
                         c.key, idx, f.key, e.control.value
                     ),
@@ -431,6 +442,8 @@ class TomlEditorDialog:
                     label=field_cfg.label,
                     expand=True,
                     border_color=ft.Colors.OUTLINE_VARIANT,
+                    password=field_cfg.password,
+                    can_reveal_password=field_cfg.password,
                     on_change=lambda e, idx=index, c=cfg, f=field_cfg: self._update_table_field(
                         c.key, idx, f.key, e.control.value
                     ),
@@ -484,6 +497,8 @@ class TomlEditorDialog:
                         label=field_cfg.label,
                         expand=True,
                         border_color=ft.Colors.OUTLINE_VARIANT,
+                        password=field_cfg.password,
+                        can_reveal_password=field_cfg.password,
                         on_change=lambda e, idx=index, c=cfg, f=field_cfg: self._update_table_field(
                             c.key, idx, f.key, e.control.value
                         ),

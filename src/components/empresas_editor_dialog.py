@@ -29,6 +29,7 @@ class EmpresasEditorDialog:
         file_path: str,
         title: str = "Gerenciar Empresas",
         root_key: str = "empresas",
+        on_saved=None,
     ):
         """
         Args:
@@ -38,6 +39,7 @@ class EmpresasEditorDialog:
             root_key: Chave raiz no TOML (padrão: "empresas").
         """
         self._page = page
+        self._on_saved = on_saved
         self._file_path = file_path
         self._root_key = root_key
         self._data: list[dict] = []
@@ -91,14 +93,31 @@ class EmpresasEditorDialog:
         self._refresh_list()
         self._page.show_dialog(self._dialog)
 
-    def get_selected_cnpj_cpf(self) -> list[str]:
-        """Retorna lista de CNPJ/CPF onde selecionada=True."""
+    def get_empresas(self) -> list[dict]:
+        """Retorna todas as empresas do arquivo."""
         self._load_data()
-        return [
-            emp.get("cnpj_cpf", "")
-            for emp in self._data
-            if emp.get("selecionada", False)
-        ]
+        return list(self._data)
+
+    def get_selected_cnpj_cpf(self) -> list[str]:
+        """Retorna lista de CNPJ/CPF (só dígitos) onde selecionada=True.
+
+        Empresas sem CNPJ/CPF preenchido são ignoradas, em vez de irem
+        como texto vazio para a automação.
+        """
+        self._load_data()
+        selected = []
+        for emp in self._data:
+            digits = "".join(ch for ch in str(emp.get("cnpj_cpf", "")) if ch.isdigit())
+            if emp.get("selecionada", False) and digits:
+                selected.append(digits)
+        return selected
+
+    def set_selected(self, index: int, selected: bool):
+        """Marca/desmarca a empresa na posição `index` e grava no arquivo."""
+        self._load_data()
+        if 0 <= index < len(self._data):
+            self._data[index]["selecionada"] = selected
+            self._write()
 
     def _load_data(self):
         """Carrega dados do arquivo TOML."""
@@ -120,13 +139,22 @@ class EmpresasEditorDialog:
             return
 
         try:
-            with open(self._file_path, "wb") as f:
-                tomli_w.dump({self._root_key: self._data}, f)
-            print(f"Dados salvos em: {self._file_path}")
+            self._write()
         except Exception as ex:
-            print(f"Erro ao salvar {self._file_path}: {ex}")
+            # Mantém o diálogo aberto para o usuário não perder o que digitou
+            self._page.show_dialog(
+                ft.SnackBar(ft.Text(f"Não foi possível salvar: {ex}"))
+            )
+            return
 
         self._page.pop_dialog()
+        if self._on_saved:
+            self._on_saved()
+
+    def _write(self):
+        """Grava a lista atual no arquivo TOML."""
+        with open(self._file_path, "wb") as f:
+            tomli_w.dump({self._root_key: self._data}, f)
 
     def _close(self, e):
         """Fecha o diálogo sem salvar."""

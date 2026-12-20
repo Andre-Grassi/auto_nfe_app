@@ -1,11 +1,14 @@
-import flet as ft
+import os
 import re
+
+import flet as ft
 
 try:
     import tomllib
 except ImportError:
     import tomli as tomllib
 
+import theme as t
 from components.file_input import FileInput, FileType
 from components.toml_editor_dialog import (
     TomlEditorDialog,
@@ -14,199 +17,157 @@ from components.toml_editor_dialog import (
 )
 from config.paths import EMPRESAS_NFE_PATH
 
+# CNPJ do modelo criado na primeira execução: não é uma empresa de verdade
+_PLACEHOLDER_CNPJ = "00000000000000"
+
 
 class PlanilhaForm(ft.Column):
+    """Formulário da consulta de NF-e por planilha de chaves de acesso."""
+
     def __init__(self, page: ft.Page):
         """
-        Formulário principal.
-        Recebe 'page' para permitir que os FileInputs abram janelas nativas.
+        Args:
+            page: Página do Flet, usada pelos seletores de arquivo e diálogos.
         """
-        super().__init__()
+        super().__init__(spacing=16)
         self._page = page
-        self.spacing = 30
-        self.alignment = ft.MainAxisAlignment.CENTER
+        self._profiles: list[dict] = []
 
-        # --- Perfis ---
-        # Editor de perfis NFe (empresas_nfe.toml)
+        # Editor das empresas (empresas_nfe.toml)
         self.profile_editor = TomlEditorDialog(
             page=self._page,
             file_path=EMPRESAS_NFE_PATH,
-            title="Editar Perfis NFe",
+            title="Empresas para NF-e",
             config=[
                 TableConfig(
                     key="empresas",
-                    label="Perfis de Empresa",
+                    label="Empresas",
                     columns_per_row=3,  # Divide em 2 linhas visuais
                     columns=[
                         FieldConfig(key="nome", label="Nome", expand=True),
                         FieldConfig(key="cnpj_cpf", label="CNPJ/CPF", width=150),
                         FieldConfig(key="caminho_certificado", label="Certificado", file_picker=True),
-                        FieldConfig(key="senha", label="Senha", password=True, width=120),
+                        FieldConfig(key="senha", label="Senha do certificado", password=True, width=120),
                         FieldConfig(key="caminho_relacao", label="Planilha", file_picker=True),
-                        FieldConfig(key="pasta_xml", label="Pasta XML", folder_picker=True),
+                        FieldConfig(key="pasta_xml", label="Pasta dos XMLs", folder_picker=True),
                     ],
                 ),
             ],
+            on_saved=self._reload_profiles,
         )
 
-        # Botão Carregar Perfil (abre seletor)
-        btn_load_profile = ft.Button(
-            content=ft.Row(
-                [ft.Icon(ft.Icons.DOWNLOAD), ft.Text("Carregar Perfil")],
-                spacing=5,
-            ),
-            on_click=self._show_profile_selector,
+        # --- Empresa ---
+        self.company_dropdown = ft.Dropdown(
+            label="Empresa",
+            hint_text="Escolha uma empresa salva",
+            filled=True,
+            fill_color=t.SHEET,
+            border_color=t.RULE,
+            text_size=t.SIZE_BODY,
+            expand=True,
+            on_select=self._on_company_selected,
+        )
+        btn_edit_profiles = t.quiet_button(
+            "Editar empresas", icon=ft.Icons.EDIT_OUTLINED, on_click=self.profile_editor.open
         )
 
-        # Botão Editar Perfis
-        btn_edit_profiles = ft.Button(
-            content=ft.Row(
-                [ft.Icon(ft.Icons.EDIT), ft.Text("Editar Perfis")],
-                spacing=5,
-            ),
-            on_click=self.profile_editor.open,
+        # --- Campos ---
+        self.cnpj_cpf_input = t.text_field("CNPJ ou CPF do destinatário", expand=True)
+        self.password_input = t.text_field(
+            "Senha do certificado", password=True, can_reveal_password=True, expand=True
         )
-
-        # --- Campos de Entrada Simples ---
-        self.cnpj_cpf_input = ft.TextField(
-            label="CNPJ/CPF", hint_text="Digite o CNPJ ou CPF", width=300
-        )
-
-        self.password_input = ft.TextField(
-            label="Senha",
-            hint_text="Senha do Certificado",
-            password=True,
-            can_reveal_password=True,
-            width=300,
-        )
-
-        # --- Campos de Entrada com Seletor de Arquivo (FileInput) ---
-
-        # 1. Certificado
         self.cert_input = FileInput(
-            self._page, label="Certificado A1", icon=ft.Icons.BADGE
+            self._page, label="Certificado A1 (.pfx)", icon=ft.Icons.BADGE_OUTLINED
         )
-        self.cert_input.width = 300  # Força a largura para alinhar com o grid
-
-        # 2. Planilha
         self.sheet_input = FileInput(
-            self._page, label="Planilha de Relação", icon=ft.Icons.TABLE_CHART
+            self._page,
+            label="Planilha com as chaves de acesso",
+            icon=ft.Icons.TABLE_CHART_OUTLINED,
         )
-        self.sheet_input.width = 300
-
-        # 3. Pasta de Destino
         self.folder_input = FileInput(
             self._page,
-            label="Pasta para direcionar XMLs",
-            icon=ft.Icons.FOLDER_OPEN,
+            label="Salvar XMLs em",
+            icon=ft.Icons.FOLDER_OPEN_OUTLINED,
             file_type=FileType.FOLDER,
         )
-        self.folder_input.width = 300
 
-        # --- Layout (Grid) ---
-        # Linha 0: Botões de Perfil
-        row0 = ft.Row(
-            [btn_load_profile, btn_edit_profiles],
-            alignment=ft.MainAxisAlignment.CENTER,
-            spacing=20,
-        )
+        self.controls = [
+            ft.Row(
+                [self.company_dropdown, btn_edit_profiles],
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            ),
+            ft.Row([self.cnpj_cpf_input, self.password_input], spacing=16),
+            self.cert_input,
+            self.sheet_input,
+            self.folder_input,
+        ]
 
-        # Linha 1: CNPJ | Certificado | Senha
-        row1 = ft.Row(
-            [self.cnpj_cpf_input, self.cert_input, self.password_input],
-            alignment=ft.MainAxisAlignment.CENTER,
-            spacing=20,
-        )
+        self._reload_profiles(auto_select=True)
 
-        # Linha 2: Planilha | Pasta
-        row2 = ft.Row(
-            [self.sheet_input, self.folder_input],
-            alignment=ft.MainAxisAlignment.CENTER,
-            spacing=20,
-        )
-
-        self.controls.extend([row0, row1, row2])
+    # ====== Empresas ======
 
     def _get_profiles(self) -> list[dict]:
-        """Carrega lista de perfis do arquivo TOML."""
+        """Carrega lista de empresas do arquivo TOML, sem o modelo de exemplo."""
         try:
             with open(EMPRESAS_NFE_PATH, "rb") as f:
                 data = tomllib.load(f)
-            return data.get("empresas", [])
         except Exception:
             return []
+        return [
+            p
+            for p in data.get("empresas", [])
+            if self._clean_cnpj_cpf(str(p.get("cnpj_cpf", ""))) != _PLACEHOLDER_CNPJ
+        ]
 
-    def _show_profile_selector(self, e):
-        """Exibe diálogo para selecionar perfil."""
-        profiles = self._get_profiles()
-
-        if not profiles:
-            self._page.snack_bar = ft.SnackBar(
-                ft.Text("Nenhum perfil encontrado. Clique em 'Editar Perfis' para criar.")
-            )
-            self._page.snack_bar.open = True
-            self._page.update()
-            return
-
-        # Cria lista de opções
-        options = []
-        for i, profile in enumerate(profiles):
-            nome = profile.get("nome", f"Perfil {i+1}")
-            cnpj = profile.get("cnpj_cpf", "")
-            options.append(
-                ft.ListTile(
-                    leading=ft.Icon(ft.Icons.BUSINESS),
-                    title=ft.Text(nome),
-                    subtitle=ft.Text(cnpj),
-                    on_click=lambda ev, idx=i: self._load_profile(idx),
-                )
-            )
-
-        # Diálogo de seleção
-        dlg = ft.AlertDialog(
-            title=ft.Text("Selecionar Perfil"),
-            content=ft.Container(
-                content=ft.Column(options, scroll=ft.ScrollMode.AUTO),
-                width=400,
-                height=300,
-            ),
-            actions=[ft.TextButton("Cancelar", on_click=lambda e: self._page.pop_dialog())],
+    def _reload_profiles(self, auto_select: bool = False):
+        """Atualiza as opções do seletor depois de editar as empresas."""
+        self._profiles = self._get_profiles()
+        self.company_dropdown.options = [
+            ft.DropdownOption(key=str(i), text=p.get("nome") or p.get("cnpj_cpf", ""))
+            for i, p in enumerate(self._profiles)
+        ]
+        self.company_dropdown.hint_text = (
+            "Escolha uma empresa salva"
+            if self._profiles
+            else "Nenhuma empresa salva: use Editar empresas"
         )
-        self._page.show_dialog(dlg)
+        if auto_select and len(self._profiles) == 1:
+            # Uma só empresa: já preenche tudo
+            self.company_dropdown.value = "0"
+            self._fill_from_profile(self._profiles[0])
+        try:
+            self.company_dropdown.update()
+        except RuntimeError:
+            pass
 
-    def _load_profile(self, index: int):
-        """Carrega os dados de um perfil específico nos campos."""
-        self._page.pop_dialog()
+    def _on_company_selected(self, e):
+        if e.control.value is None:
+            return
+        index = int(e.control.value)
+        if 0 <= index < len(self._profiles):
+            self._fill_from_profile(self._profiles[index])
 
-        profiles = self._get_profiles()
-        if 0 <= index < len(profiles):
-            profile = profiles[index]
+    def _fill_from_profile(self, profile: dict):
+        """Preenche os campos com os dados da empresa."""
+        self.cnpj_cpf_input.value = profile.get("cnpj_cpf", "")
+        self.password_input.value = profile.get("senha", "")
+        self.cert_input.value = profile.get("caminho_certificado", "")
+        self.sheet_input.value = profile.get("caminho_relacao", "")
+        self.folder_input.value = profile.get("pasta_xml", "")
+        try:
+            self.update()
+        except RuntimeError:
+            pass
 
-            # Preenche os campos
-            self.cnpj_cpf_input.value = profile.get("cnpj_cpf", "")
-            self.cert_input.value = profile.get("caminho_certificado", "")
-            self.password_input.value = profile.get("senha", "")
-            self.sheet_input.value = profile.get("caminho_relacao", "")
-            self.folder_input.value = profile.get("pasta_xml", "")
-
-            # Atualiza a interface
-            try:
-                self.cnpj_cpf_input.update()
-                self.password_input.update()
-                self.update()
-            except RuntimeError:
-                pass
+    # ====== Validação ======
 
     def _clean_cnpj_cpf(self, value: str) -> str:
         """Remove caracteres não numéricos do CNPJ/CPF."""
         return re.sub(r"\D", "", value or "")
 
-    def _set_field_error(self, field: ft.TextField, has_error: bool):
-        """Define a borda do campo como vermelha se houver erro."""
-        if has_error:
-            field.border_color = ft.Colors.RED_400
-        else:
-            field.border_color = None  # Volta ao padrão
+    def _set_field_error(self, field: ft.TextField, message: str | None):
+        """Mostra a mensagem de erro embaixo do campo (ou limpa)."""
+        field.error = message
         try:
             field.update()
         except RuntimeError:
@@ -215,58 +176,63 @@ class PlanilhaForm(ft.Column):
     def validate_inputs(self) -> tuple[bool, str | None]:
         """
         Valida todos os campos do formulário.
-        Retorna (True, None) se todos estão válidos.
-        Retorna (False, mensagem_erro) caso contrário.
-        Campos inválidos ficam com borda vermelha.
+
+        Returns:
+            (True, None) se válido; (False, mensagem) caso contrário.
+            Cada campo inválido mostra o próprio erro.
         """
         errors = []
 
-        # Validação CNPJ/CPF
-        cnpj_cpf_clean = self._clean_cnpj_cpf(self.cnpj_cpf_input.value)
-        cnpj_cpf_valid = len(cnpj_cpf_clean) in (11, 14)  # CPF=11, CNPJ=14
-        self._set_field_error(self.cnpj_cpf_input, not cnpj_cpf_valid)
-        if not cnpj_cpf_valid:
-            errors.append("CNPJ/CPF deve ter 11 (CPF) ou 14 (CNPJ) dígitos")
+        def check(field: ft.TextField, message: str | None):
+            self._set_field_error(field, message)
+            if message:
+                errors.append(message)
 
-        # Validação Certificado (não vazio)
-        cert_valid = bool(self.cert_input.value and self.cert_input.value.strip())
-        self._set_field_error(self.cert_input.text_field, not cert_valid)
-        if not cert_valid:
-            errors.append("Certificado é obrigatório")
+        doc = self._clean_cnpj_cpf(self.cnpj_cpf_input.value)
+        check(
+            self.cnpj_cpf_input,
+            None if len(doc) in (11, 14) else "Use 11 dígitos (CPF) ou 14 (CNPJ)",
+        )
 
-        # Validação Senha (não vazia)
-        password_valid = bool(self.password_input.value and self.password_input.value.strip())
-        self._set_field_error(self.password_input, not password_valid)
-        if not password_valid:
-            errors.append("Senha é obrigatória")
+        cert = (self.cert_input.value or "").strip()
+        check(
+            self.cert_input.text_field,
+            "Escolha o certificado" if not cert
+            else None if os.path.isfile(cert)
+            else "Certificado não encontrado nesse caminho",
+        )
 
-        # Validação Planilha (não vazia)
-        sheet_valid = bool(self.sheet_input.value and self.sheet_input.value.strip())
-        self._set_field_error(self.sheet_input.text_field, not sheet_valid)
-        if not sheet_valid:
-            errors.append("Planilha é obrigatória")
+        check(
+            self.password_input,
+            None if (self.password_input.value or "").strip() else "Informe a senha do certificado",
+        )
 
-        # Validação Pasta (não vazia)
-        folder_valid = bool(self.folder_input.value and self.folder_input.value.strip())
-        self._set_field_error(self.folder_input.text_field, not folder_valid)
-        if not folder_valid:
-            errors.append("Pasta de destino é obrigatória")
+        sheet = (self.sheet_input.value or "").strip()
+        check(
+            self.sheet_input.text_field,
+            "Escolha a planilha" if not sheet
+            else None if os.path.isfile(sheet)
+            else "Planilha não encontrada nesse caminho",
+        )
+
+        check(
+            self.folder_input.text_field,
+            None if (self.folder_input.value or "").strip() else "Escolha onde salvar os XMLs",
+        )
 
         if errors:
-            return (False, "; ".join(errors))
+            return (False, errors[0] if len(errors) == 1 else "Corrija os campos destacados")
         return (True, None)
 
     def get_values(self):
         """
         Retorna os valores dos campos.
-        Nota: O FileInput possui uma propriedade .value que retorna o texto interno.
         O CNPJ/CPF é retornado apenas com dígitos.
         """
         return {
             "cnpj_cpf": self._clean_cnpj_cpf(self.cnpj_cpf_input.value),
-            "cert_path": self.cert_input.value,
+            "cert_path": (self.cert_input.value or "").strip(),
             "password": self.password_input.value,
-            "sheet_path": self.sheet_input.value,
-            "folder_path": self.folder_input.value,
+            "sheet_path": (self.sheet_input.value or "").strip(),
+            "folder_path": (self.folder_input.value or "").strip(),
         }
-

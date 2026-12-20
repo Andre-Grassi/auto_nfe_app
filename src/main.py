@@ -40,7 +40,7 @@ os.makedirs(LOG_DIR, exist_ok=True)
 LOG_FILE = os.path.join(LOG_DIR, f"app_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
 
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(message)s",
     handlers=[
         logging.FileHandler(LOG_FILE, encoding="utf-8"),
@@ -65,9 +65,7 @@ try:
     logger.info(f"APPDATA_DIR: {APPDATA_DIR}")
 
     logger.info("Importando views...")
-    from views.home import HomeView
-    from views.nfe import NfeView
-    from views.nfse import NfseView
+    from shell import build_shell
 
     logger.info("Views importadas com sucesso")
 
@@ -94,57 +92,8 @@ async def main(page: ft.Page):
     if ensure_config_file(EMPRESAS_NFE_PATH, "empresas_nfe_template.toml"):
         logger.info(f"Criado: {EMPRESAS_NFE_PATH}")
 
-    # --- Janela ---
-    page.title = "Auto Nfe"
-    page.theme_mode = ft.ThemeMode.DARK
-    page.padding = 40
-    page.vertical_alignment = ft.MainAxisAlignment.START
-    page.horizontal_alignment = ft.CrossAxisAlignment.CENTER
-
-    # --- Roteamento ---
-    async def go_back(e):
-        # Option 1: Pop the view
-        if len(page.views) > 1:
-            page.views.pop()
-            top_view = page.views[-1]
-            if not top_view.route:
-                return
-            await page.push_route(top_view.route)
-
-    def route_change():
-        page.views.clear()
-
-        logger.info(f"Rota alterada para: {page.route}")
-
-        if page.route == "/":
-            home_view = HomeView(page)
-            logger.info("Entrou na HomeView")
-            page.views.append(home_view)
-        elif page.route == "/nfe":
-            nfe_view = NfeView(page)
-            logger.info("Entrou na NfeView")
-            page.views.append(nfe_view)
-        elif page.route == "/nfse":
-            nfse_view = NfseView(page)
-            logger.info("Entrou na NfseView")
-            page.views.append(nfse_view)
-
-        page.update()
-
-    async def view_pop(view):
-        page.views.pop()
-        top_view = page.views[-1]
-
-        if top_view.route:
-            await page.push_route(top_view.route)
-
-    page.on_route_change = route_change
-    page.on_view_pop = view_pop
-
-    # --- Inicializa App ---
+    build_shell(page, LOG_DIR)
     logger.info("Inicializando aplicação...")
-
-    route_change()
 
 
 try:

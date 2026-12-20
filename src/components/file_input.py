@@ -2,6 +2,8 @@ import flet as ft
 from typing import List
 from enum import Enum
 
+import theme as t
+
 
 class FileType(Enum):
     FILE = "file"
@@ -34,8 +36,8 @@ class FileInput(ft.Row):
             )
 
         # 2. O Campo de Texto (Visível)
-        self.text_field = ft.TextField(
-            label=label,
+        self.text_field = t.text_field(
+            label,
             expand=True,  # Ocupa o espaço disponível
             read_only=False,  # O usuário ainda pode digitar se quiser
         )
@@ -43,7 +45,10 @@ class FileInput(ft.Row):
         # 3. O Botão que abre a janela
         self.pick_button = ft.IconButton(
             icon=icon,
-            tooltip="Selecionar Arquivo",
+            icon_color=t.LEDGER,
+            tooltip=(
+                "Escolher arquivo" if file_type == FileType.FILE else "Escolher pasta"
+            ),
             on_click=self._open_picker_dialog,
         )
 
