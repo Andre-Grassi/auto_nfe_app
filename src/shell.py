@@ -7,6 +7,7 @@ import flet as ft
 import theme as t
 from components.toast import ToastManager
 from views.nfe import NfePanel
+from views.help import HelpPanel
 from views.nfse import NfsePanel
 
 
@@ -42,6 +43,12 @@ def build_shell(page: ft.Page, log_dir: str) -> ft.Control:
             "Portal e-Nota (Betha)",
             ft.Icons.DESCRIPTION_OUTLINED,
             NfsePanel(page, toast),
+        ),
+        (
+            "Como usar",
+            "Passo a passo",
+            ft.Icons.HELP_OUTLINE,
+            HelpPanel(go_to=lambda i: select(i)),
         ),
     ]
     selected = {"index": 0}
@@ -94,6 +101,7 @@ def build_shell(page: ft.Page, log_dir: str) -> ft.Control:
         selected["index"] = index
         content_column.controls = [panels[index][3]]
         render_nav()
+        page.run_task(content_column.scroll_to, offset=0)
         page.update()
 
     def open_logs(e):
