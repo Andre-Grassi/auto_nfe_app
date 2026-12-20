@@ -16,3 +16,5 @@ build*/*
 
 # ====== Arquivos do Instalador ======
 installer/output
+# ====== Credenciais (nunca versionar) ======
+profile.toml

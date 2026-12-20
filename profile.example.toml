@@ -1,3 +1,6 @@
+# Exemplo de configuração. O app usa %APPDATA%\auto_nfe_app\profile.toml,
+# criado automaticamente na primeira execução. Não versione o profile.toml real.
+
 [nfe]
 cnpj_cpf = "SEU_CNPJ_OU_CPF_AQUI"
 caminho_certificado = "C:\\caminho\\para\\seu_certificado.pfx"
