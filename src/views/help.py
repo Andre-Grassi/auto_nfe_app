@@ -96,8 +96,8 @@ def _legend() -> ft.Container:
         ("sem_notas", "A empresa não teve notas no período escolhido."),
         (
             "invalida",
-            "A chave não tem 44 dígitos. Corrija na planilha; chaves inválidas "
-            "não gastam consultas da SEFAZ.",
+            "A chave não tem 44 dígitos ou algum número foi digitado errado (o último "
+            "dígito confere os outros). Corrija; chaves inválidas não gastam consultas.",
         ),
         ("erro", "O motivo aparece na própria linha. Veja **Quando algo dá errado**, abaixo."),
     ]
@@ -135,14 +135,30 @@ def _problems() -> ft.Container:
             "**Editar empresas**, na tela NF-e de entrada.",
         ),
         (
-            "A planilha não tem a coluna 'CHAVE DE ACESSO'.",
-            "Renomeie o cabeçalho da coluna das chaves para **CHAVE DE ACESSO**, "
-            "exatamente assim, e rode de novo.",
+            "Linha 4: algum número foi digitado errado",
+            "Aparece embaixo da caixa de chaves. Confira a chave dessa linha no DANFE; "
+            "um número trocado é o mais comum. Uma chave a mais ou a menos também é "
+            "avisada aqui, antes de gastar consultas.",
+        ),
+        (
+            "A planilha não tem a coluna 'CHAVE DE ACESSO' nas primeiras 16 linhas.",
+            "Renomeie o cabeçalho da coluna das chaves para **CHAVE DE ACESSO** e rode "
+            "de novo, ou copie a coluna e cole em **Digitar ou colar**.",
         ),
         (
             "O e-Nota não aceitou o login.",
             "Confira usuário e senha em **Editar acesso salvo**, na tela NFS-e. "
             "Se a senha foi trocada no portal, troque aqui também.",
+        ),
+        (
+            "Empresa X: CNPJ com algum número errado",
+            "Aparece ao salvar a lista de empresas. Os dois últimos dígitos do CNPJ/CPF "
+            "conferem os outros, então algum número foi trocado. Confira no cartão CNPJ.",
+        ),
+        (
+            "Um download está em andamento",
+            "Aparece ao fechar a janela no meio de um download. **Cancelar e fechar** para "
+            "o download; o que já foi baixado continua na pasta.",
         ),
         (
             "Não foi possível confirmar o relatório desta empresa; confira a pasta.",
@@ -226,7 +242,8 @@ class HelpPanel(ft.Column):
                     [
                         "Em **NF-e de entrada**, clique em **Editar empresas** e adicione uma "
                         "linha por cliente: nome, CNPJ/CPF, o certificado A1 (.pfx), a senha "
-                        "do certificado, a planilha de chaves e a pasta onde salvar os XMLs.",
+                        "do certificado e a pasta onde salvar os XMLs. Se o cliente manda "
+                        "as chaves em planilha, cadastre também o caminho dela.",
                         "Em **NFS-e**, clique em **Editar acesso salvo** e informe o usuário e "
                         "a senha do escritório no e-Nota e a pasta onde salvar os arquivos.",
                         "Ainda em **NFS-e**, clique em **Editar lista** e cadastre as empresas "
@@ -239,15 +256,19 @@ class HelpPanel(ft.Column):
             ),
             _block(
                 "Baixar NF-e de entrada",
-                "Baixa o XML de cada chave de acesso de uma planilha, registrando a ciência "
-                "da operação na SEFAZ.",
+                "Baixa o XML de cada chave de acesso, registrando a ciência da operação na "
+                "SEFAZ. As chaves podem ser digitadas no app ou vir de uma planilha.",
                 _steps(
                     [
-                        "Prepare a planilha do Excel com uma coluna chamada **CHAVE DE ACESSO** "
-                        "e uma chave de 44 dígitos por linha. Linhas vazias são ignoradas.",
-                        "No campo **Empresa**, escolha o cliente. Certificado, senha, planilha e "
-                        "pasta são preenchidos com o cadastro; troque o que precisar só para "
-                        "esta vez.",
+                        "No campo **Empresa**, escolha o cliente. Certificado, senha e pasta são "
+                        "preenchidos com o cadastro; troque o que precisar só para esta vez.",
+                        "Em **Chaves de acesso**, use **Digitar ou colar** e escreva uma chave "
+                        "por linha, com ou sem espaços. Também dá para colar uma coluna do "
+                        "Excel ou de um e-mail, ou ler o código de barras do DANFE com o "
+                        "leitor. Embaixo da caixa aparece quantas chaves estão prontas.",
+                        "Se as chaves estão numa planilha, use **Planilha** e escolha o "
+                        "arquivo. Ela precisa de uma coluna chamada **CHAVE DE ACESSO**; o "
+                        "cabeçalho pode estar em qualquer uma das primeiras linhas.",
                         "Clique em **Baixar XMLs**. Cada chave aparece no registro abaixo do "
                         "botão, com um carimbo dizendo o que aconteceu.",
                         "A SEFAZ permite 20 consultas por hora. Com mais chaves que isso, o app "
@@ -298,8 +319,9 @@ class HelpPanel(ft.Column):
                 None,
                 _rich(
                     "Clique em **Abrir pasta de logs**, no canto inferior esquerdo, e envie "
-                    "o arquivo do dia para quem dá suporte ao app. Ele mostra cada passo das "
-                    "execuções do dia.",
+                    "o arquivo mais recente para quem dá suporte ao app. Cada vez que o app "
+                    "abre, ele cria um arquivo novo com cada passo; os de mais de 30 dias "
+                    "são apagados sozinhos.",
                     color=t.MUTED,
                 ),
             ),

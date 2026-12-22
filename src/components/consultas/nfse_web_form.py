@@ -18,6 +18,7 @@ from components.toml_editor_dialog import (
     FieldConfig,
 )
 from config import credentials
+from utils.documentos import normalizar
 from config.paths import PROFILE_PATH, EMPRESAS_NFSE_PATH
 
 DATE_FORMAT = "%d/%m/%Y"
@@ -249,8 +250,7 @@ class NfseWebForm(ft.Column):
         """CNPJ (só dígitos) -> nome, para mostrar no registro da execução."""
         names = {}
         for emp in self.empresas_editor.get_empresas():
-            digits = "".join(ch for ch in str(emp.get("cnpj_cpf", "")) if ch.isdigit())
-            names[digits] = emp.get("nome", "")
+            names[normalizar(emp.get("cnpj_cpf", ""))] = emp.get("nome", "")
         return names
 
     def _render_companies(self):

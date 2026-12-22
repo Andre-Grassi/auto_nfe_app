@@ -40,8 +40,10 @@ def _get_backend():
 
 def certificate_key(cnpj_cpf: str) -> str | None:
     """Chave da senha do certificado de uma empresa (None sem CNPJ/CPF)."""
-    digits = re.sub(r"\D", "", str(cnpj_cpf or ""))
-    return f"certificado:{digits}" if digits else None
+    # Mantém letras: o CNPJ alfanumérico (desde julho de 2026) tem letras.
+    # Para CNPJ/CPF só com números, a chave é a mesma de antes.
+    doc = re.sub(r"[^0-9A-Za-z]", "", str(cnpj_cpf or "")).upper()
+    return f"certificado:{doc}" if doc else None
 
 
 ENOTA_KEY = "enota"

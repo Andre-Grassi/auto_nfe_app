@@ -1,5 +1,6 @@
 """Monta a janela principal: trilho de navegação + telas."""
 
+import logging
 import os
 
 import flet as ft
@@ -145,6 +146,53 @@ def build_shell(page: ft.Page, log_dir: str) -> ft.Control:
 
     page.on_resize = on_resize
 
+    # --- Fechar a janela com download em andamento ---
+    # Sem isso a janela some, mas o processo continua rodando escondido até a
+    # consulta terminar (até 1 hora numa espera da SEFAZ, ou o Chrome seguindo
+    # sozinho no e-Nota), e abrir o app de novo cria uma segunda cópia.
+    page.window.prevent_close = True
+
+    def running_panels():
+        return [p[3] for p in panels if getattr(p[3], "is_running", False)]
+
+    async def close_window():
+        await page.window.destroy()
+
+    async def cancel_and_close(e):
+        page.pop_dialog()
+        for panel in running_panels():
+            panel.handle_cancel(None)
+        await close_window()
+
+    confirm_close = ft.AlertDialog(
+        modal=True,
+        title=ft.Text("Um download está em andamento"),
+        content=ft.Text(
+            "Fechar agora cancela o download. O que já foi baixado continua na pasta."
+        ),
+        actions=[
+            ft.TextButton("Continuar baixando", on_click=lambda e: page.pop_dialog()),
+            ft.TextButton(
+                content=ft.Text("Cancelar e fechar", color=t.STAMP),
+                on_click=cancel_and_close,
+            ),
+        ],
+    )
+
+    async def on_window_event(e):
+        if e.type != ft.WindowEventType.CLOSE:
+            return
+        try:
+            if running_panels():
+                page.show_dialog(confirm_close)
+                return
+        except Exception:
+            # Com prevent_close, um erro aqui deixaria a janela sem fechar
+            logging.getLogger(__name__).exception("Erro ao conferir downloads ao fechar")
+        await close_window()
+
+    page.window.on_event = on_window_event
+
     root = ft.Row(
         [
             rail,
@@ -159,7 +207,12 @@ def build_shell(page: ft.Page, log_dir: str) -> ft.Control:
         spacing=0,
         vertical_alignment=ft.CrossAxisAlignment.STRETCH,
         # Acesso às telas e à navegação (usado em testes visuais)
-        data={"select": lambda i: select(i), "panels": [p[3] for p in panels]},
+        data={
+            "select": lambda i: select(i),
+            "panels": [p[3] for p in panels],
+            "on_window_event": on_window_event,
+            "cancel_and_close": cancel_and_close,
+        },
     )
     page.add(root)
     on_resize()

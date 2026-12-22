@@ -39,7 +39,7 @@ def format_chave(chave: str) -> str:
 
 def format_cnpj(value: str) -> str:
     """Formata CNPJ/CPF com pontuação, se tiver o tamanho certo."""
-    d = "".join(ch for ch in value if ch.isdigit())
+    d = "".join(ch for ch in value if ch.isalnum()).upper()
     if len(d) == 14:
         return f"{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}"
     if len(d) == 11:

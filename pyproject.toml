@@ -21,20 +21,12 @@ company = "Andre Grassi de Jesus"
 compile.app = true # --compile-app
 compile.packages = true # --compile-packages
 compile.cleanup = true # --cleanup-on-compile
-include = ["F:/Dev/nfe_automatico/src/auto_nfe/schemas/*.xml"]
-additional_files = [
-    { source = "src/auto_nfe/schemas/*.xml", target = "auto_nfe/schemas" },
-]
 assets = "assets"
 
 copyright = "Copyright (C) 2026 by Andre Grassi de Jesus"
 
 [tool.flet.app]
 path = "src"
-
-[tool.setuptools.package-data]
-"auto_nfe" = ["schemas/*.xml"]
-"auto_nfe.schemas" = ["*.xml"]
 
 [tool.flet.flutter.pubspec.dependency_overrides]
 file_picker = "8.1.4" # Setting to fix file_picker issue when building

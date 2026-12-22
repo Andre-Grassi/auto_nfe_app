@@ -27,11 +27,24 @@ if (Test-Path $buildPath) {
 }
 
 # Install auto_nfe package
+# O cache build/ da biblioteca pode guardar arquivos antigos: começa do zero
+if (Test-Path "..\nfe_automatico\build") {
+    Remove-Item -Recurse -Force "..\nfe_automatico\build"
+}
 Write-Host "Installing auto_nfe package..." -ForegroundColor Green
+pip uninstall -y auto-nfe
 pip install ..\nfe_automatico\
 
 # Build with Flet
 Write-Host "Building with Flet..." -ForegroundColor Green
 flet build windows --clear-cache
+
+# Trava de segurança: o evento assinado de um cliente nunca pode ir no instalador
+$leak = Get-ChildItem -Path $buildPath -Recurse -Filter "ciencia_template.xml" -ErrorAction SilentlyContinue
+if ($leak) {
+    Write-Host "ERRO: ciencia_template.xml (dados de cliente) entrou no build:" -ForegroundColor Red
+    $leak | ForEach-Object { Write-Host $_.FullName -ForegroundColor Red }
+    exit 1
+}
 
 Write-Host "Build complete!" -ForegroundColor Green

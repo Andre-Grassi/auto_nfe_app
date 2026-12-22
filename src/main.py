@@ -38,6 +38,18 @@ from datetime import datetime
 LOG_DIR = os.path.join(os.environ.get("LOCALAPPDATA", "."), "AutoNfe", "logs")
 os.makedirs(LOG_DIR, exist_ok=True)
 LOG_FILE = os.path.join(LOG_DIR, f"app_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log")
+LOG_KEEP_DAYS = 30
+
+# Um arquivo por abertura do app: apaga os mais antigos para a pasta não crescer sem fim
+for _name in os.listdir(LOG_DIR):
+    _path = os.path.join(LOG_DIR, _name)
+    try:
+        if _name.endswith(".log") and (
+            datetime.now().timestamp() - os.path.getmtime(_path) > LOG_KEEP_DAYS * 86400
+        ):
+            os.remove(_path)
+    except OSError:
+        pass  # Em uso por outra cópia do app, por exemplo
 
 logging.basicConfig(
     level=logging.INFO,
@@ -60,7 +72,7 @@ try:
     )
 
     logger.info("Importando config.template_utils...")
-    from config.template_utils import ensure_config_file
+    from config.template_utils import ensure_config_file, remove_sample_companies
     from config.credentials import migrate_plaintext_passwords
 
     logger.info(f"APPDATA_DIR: {APPDATA_DIR}")
@@ -92,6 +104,12 @@ async def main(page: ft.Page):
         logger.info(f"Criado: {EMPRESAS_NFSE_PATH}")
     if ensure_config_file(EMPRESAS_NFE_PATH, "empresas_nfe_template.toml"):
         logger.info(f"Criado: {EMPRESAS_NFE_PATH}")
+
+    # Empresas de exemplo de versões antigas não devem ir para a consulta
+    for path in (EMPRESAS_NFSE_PATH, EMPRESAS_NFE_PATH):
+        removed = remove_sample_companies(path)
+        if removed:
+            logger.info(f"{removed} empresa(s) de exemplo removida(s) de {path}")
 
     # Senhas saem dos .toml e vão para o Gerenciador de Credenciais do Windows
     moved = migrate_plaintext_passwords(PROFILE_PATH, EMPRESAS_NFE_PATH)

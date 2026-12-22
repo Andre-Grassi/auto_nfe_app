@@ -56,3 +56,42 @@ def ensure_config_file(config_path: str | Path, template_name: str) -> bool:
         write_template_to_file(template_name, path)
         return True
     return False
+
+
+# Linhas de exemplo que modelos antigos criavam. Se continuam exatamente como
+# vieram, não são empresas de verdade: ficavam marcadas e iam para a consulta.
+_SAMPLE_COMPANIES = {
+    ("Empresa Exemplo", "00000000000000"),
+    ("Empresa A", "00000000000000"),
+    ("Empresa B", "00000000000001"),
+}
+
+
+def remove_sample_companies(config_path: str | Path) -> int:
+    """Remove as empresas de exemplo de um arquivo de empresas.
+
+    Returns:
+        Quantas linhas foram removidas.
+    """
+    import tomllib
+
+    import tomli_w
+
+    path = Path(config_path)
+    try:
+        with open(path, "rb") as f:
+            data = tomllib.load(f)
+    except (FileNotFoundError, tomllib.TOMLDecodeError):
+        return 0
+
+    rows = data.get("empresas", [])
+    kept = [
+        row for row in rows
+        if (str(row.get("nome", "")), str(row.get("cnpj_cpf", ""))) not in _SAMPLE_COMPANIES
+    ]
+    if len(kept) == len(rows):
+        return 0
+    data["empresas"] = kept
+    with open(path, "wb") as f:
+        tomli_w.dump(data, f)
+    return len(rows) - len(kept)

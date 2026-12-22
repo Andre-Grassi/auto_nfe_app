@@ -1,5 +1,4 @@
 import os
-import re
 
 import flet as ft
 
@@ -9,6 +8,7 @@ except ImportError:
     import tomli as tomllib
 
 import theme as t
+from components.consultas.chaves import ler_chaves, resumo
 from components.file_input import FileInput, FileType
 from components.toml_editor_dialog import (
     TomlEditorDialog,
@@ -16,6 +16,7 @@ from components.toml_editor_dialog import (
     FieldConfig,
 )
 from config import credentials
+from utils.documentos import erro_documento, normalizar
 from config.paths import EMPRESAS_NFE_PATH
 
 # CNPJ do modelo criado na primeira execução: não é uma empresa de verdade
@@ -46,7 +47,9 @@ class PlanilhaForm(ft.Column):
                     columns_per_row=3,  # Divide em 2 linhas visuais
                     columns=[
                         FieldConfig(key="nome", label="Nome", expand=True),
-                        FieldConfig(key="cnpj_cpf", label="CNPJ/CPF", width=150),
+                        FieldConfig(
+                            key="cnpj_cpf", label="CNPJ/CPF", width=150, validate=erro_documento
+                        ),
                         FieldConfig(key="caminho_certificado", label="Certificado", file_picker=True),
                         FieldConfig(
                             key="senha",
@@ -98,6 +101,42 @@ class PlanilhaForm(ft.Column):
             label="Planilha com as chaves de acesso",
             icon=ft.Icons.TABLE_CHART_OUTLINED,
         )
+
+        # --- Chaves digitadas, coladas ou lidas pelo leitor de código de barras ---
+        self.keys_input = t.text_field(
+            "Chaves de acesso",
+            multiline=True,
+            min_lines=6,
+            max_lines=12,
+            hint_text=(
+                "Uma chave por linha, com ou sem espaços. Pode colar do Excel ou de "
+                "um e-mail, ou ler o código de barras do DANFE com o leitor."
+            ),
+            text_style=ft.TextStyle(font_family=t.DISPLAY, size=15),
+            on_change=self._on_keys_changed,
+        )
+        self.keys_summary = ft.Text(resumo(ler_chaves("")), size=t.SIZE_SMALL, color=t.MUTED)
+        self.keys_box = ft.Column(
+            [
+                self.keys_input,
+                ft.Row(
+                    [
+                        ft.Container(self.keys_summary, expand=True),
+                        t.quiet_button("Limpar", on_click=self._clear_keys),
+                    ],
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+            ],
+            spacing=4,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        )
+
+        # Origem das chaves: digitar/colar ou planilha
+        self._source = "digitar"
+        self._source_chips = {
+            "digitar": self._source_chip("Digitar ou colar", "digitar"),
+            "planilha": self._source_chip("Planilha", "planilha"),
+        }
         self.folder_input = FileInput(
             self._page,
             label="Salvar XMLs em",
@@ -112,11 +151,65 @@ class PlanilhaForm(ft.Column):
             ),
             ft.Row([self.cnpj_cpf_input, self.password_input], spacing=16),
             self.cert_input,
-            self.sheet_input,
+            ft.Column(
+                [
+                    ft.Row(
+                        [t.section("Chaves de acesso"), ft.Container(expand=True),
+                         *self._source_chips.values()],
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    ),
+                    self.keys_box,
+                    self.sheet_input,
+                ],
+                spacing=10,
+            ),
             self.folder_input,
         ]
 
+        self._set_source("digitar")
         self._reload_profiles(auto_select=True)
+
+    # ====== Origem das chaves ======
+
+    def _source_chip(self, label: str, source: str) -> ft.OutlinedButton:
+        return ft.OutlinedButton(
+            content=ft.Text(label),
+            on_click=lambda e: self._set_source(source),
+        )
+
+    def _set_source(self, source: str):
+        """Mostra a caixa de chaves ou o seletor de planilha."""
+        self._source = source
+        self.keys_box.visible = source == "digitar"
+        self.sheet_input.visible = source == "planilha"
+        for key, chip in self._source_chips.items():
+            active = key == source
+            chip.style = ft.ButtonStyle(
+                shape=ft.RoundedRectangleBorder(radius=6),
+                bgcolor=t.LEDGER_SOFT if active else None,
+                side=ft.BorderSide(1, t.LEDGER if active else t.RULE),
+                color=t.LEDGER if active else t.INK,
+            )
+        try:
+            self.update()
+        except RuntimeError:
+            pass
+
+    def _on_keys_changed(self, e=None):
+        """Atualiza a contagem enquanto o usuário digita ou cola."""
+        self.keys_summary.value = resumo(ler_chaves(self.keys_input.value))
+        if self.keys_input.error:
+            self.keys_input.error = None  # O erro volta a aparecer ao baixar
+        try:
+            self.keys_input.update()
+            self.keys_summary.update()
+        except RuntimeError:
+            pass
+
+    def _clear_keys(self, e=None):
+        self.keys_input.value = ""
+        self._on_keys_changed()
 
     # ====== Empresas ======
 
@@ -170,6 +263,8 @@ class PlanilhaForm(ft.Column):
         ) or (profile.get("senha", "") if credentials.is_real_password(profile.get("senha")) else "")
         self.cert_input.value = profile.get("caminho_certificado", "")
         self.sheet_input.value = profile.get("caminho_relacao", "")
+        # Empresa com planilha cadastrada abre na planilha; sem ela, na digitação
+        self._set_source("planilha" if self.sheet_input.value else "digitar")
         self.folder_input.value = profile.get("pasta_xml", "")
         try:
             self.update()
@@ -179,8 +274,8 @@ class PlanilhaForm(ft.Column):
     # ====== Validação ======
 
     def _clean_cnpj_cpf(self, value: str) -> str:
-        """Remove caracteres não numéricos do CNPJ/CPF."""
-        return re.sub(r"\D", "", value or "")
+        """Tira a pontuação do CNPJ/CPF (mantém letras do CNPJ alfanumérico)."""
+        return normalizar(value)
 
     def _set_field_error(self, field: ft.TextField, message: str | None):
         """Mostra a mensagem de erro embaixo do campo (ou limpa)."""
@@ -205,11 +300,7 @@ class PlanilhaForm(ft.Column):
             if message:
                 errors.append(message)
 
-        doc = self._clean_cnpj_cpf(self.cnpj_cpf_input.value)
-        check(
-            self.cnpj_cpf_input,
-            None if len(doc) in (11, 14) else "Use 11 dígitos (CPF) ou 14 (CNPJ)",
-        )
+        check(self.cnpj_cpf_input, erro_documento(self.cnpj_cpf_input.value))
 
         cert = (self.cert_input.value or "").strip()
         check(
@@ -224,13 +315,26 @@ class PlanilhaForm(ft.Column):
             None if (self.password_input.value or "").strip() else "Informe a senha do certificado",
         )
 
-        sheet = (self.sheet_input.value or "").strip()
-        check(
-            self.sheet_input.text_field,
-            "Escolha a planilha" if not sheet
-            else None if os.path.isfile(sheet)
-            else "Planilha não encontrada nesse caminho",
-        )
+        if self._source == "planilha":
+            sheet = (self.sheet_input.value or "").strip()
+            check(
+                self.sheet_input.text_field,
+                "Escolha a planilha" if not sheet
+                else None if os.path.isfile(sheet)
+                else "Planilha não encontrada nesse caminho",
+            )
+        else:
+            lidas = ler_chaves(self.keys_input.value)
+            if lidas.problemas:
+                linha, motivo = lidas.problemas[0]
+                outras = len(lidas.problemas) - 1
+                check(
+                    self.keys_input,
+                    f"Linha {linha}: {motivo}"
+                    + (f" (e mais {outras})" if outras else ""),
+                )
+            elif not lidas.validas:
+                check(self.keys_input, "Digite, cole ou leia ao menos uma chave")
 
         check(
             self.folder_input.text_field,
@@ -250,6 +354,10 @@ class PlanilhaForm(ft.Column):
             "cnpj_cpf": self._clean_cnpj_cpf(self.cnpj_cpf_input.value),
             "cert_path": (self.cert_input.value or "").strip(),
             "password": self.password_input.value,
-            "sheet_path": (self.sheet_input.value or "").strip(),
+            "sheet_path": (self.sheet_input.value or "").strip()
+            if self._source == "planilha" else "",
+            # Só quando as chaves foram digitadas: já validadas e sem repetidas
+            "chaves": ler_chaves(self.keys_input.value).validas
+            if self._source == "digitar" else [],
             "folder_path": (self.folder_input.value or "").strip(),
         }

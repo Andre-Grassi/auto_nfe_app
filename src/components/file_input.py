@@ -1,6 +1,8 @@
-import flet as ft
-from typing import List
 from enum import Enum
+from types import SimpleNamespace
+from typing import List
+
+import flet as ft
 
 import theme as t
 
@@ -81,18 +83,29 @@ class FileInput(ft.Row):
             if not file_path:
                 return
 
-            # Preenche o input visualmente
-            self.text_field.value = file_path
-            self.text_field.update()
+            self._set_picked(file_path)
 
     def _on_folder_picked(self, folder_path: str | None):
         """
         Chamado quando o usuário escolhe uma pasta na janela.
         """
         if folder_path:
-            # Preenche o input visualmente
-            self.text_field.value = folder_path
+            self._set_picked(folder_path)
+
+    def _set_picked(self, path: str):
+        """Preenche o campo e avisa quem escuta on_change.
+
+        Mudar o valor por código não dispara on_change no Flet; sem isso,
+        quem guarda o valor pelo on_change (como as linhas de empresas)
+        perdia o caminho escolhido no seletor.
+        """
+        self.text_field.value = path
+        try:
             self.text_field.update()
+        except RuntimeError:
+            pass
+        if self.text_field.on_change:
+            self.text_field.on_change(SimpleNamespace(control=self.text_field, data=path))
 
     @property
     def value(self):

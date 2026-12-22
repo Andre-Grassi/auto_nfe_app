@@ -37,7 +37,7 @@ class NfePanel(ft.Column):
                 [
                     t.title("NF-e de entrada"),
                     t.hint(
-                        "Baixa o XML de cada chave de acesso da planilha, já registrando "
+                        "Baixa o XML de cada chave de acesso, digitada ou de uma planilha, já registrando "
                         "a ciência da operação. A SEFAZ permite 20 consultas por hora; "
                         "o app espera sozinho quando o limite é atingido."
                     ),
@@ -75,14 +75,20 @@ class NfePanel(ft.Column):
                 cert_pfx_path=form_data["cert_path"],
                 cert_password=form_data["password"],
             )
-            result = await client.consulta_planilha(
-                form_data["sheet_path"],
-                form_data["folder_path"],
+            callbacks = dict(
                 callback_progress=on_progress,
                 callback_status=on_status,
                 cancel_event=self._cancel_event,
                 callback_item=on_item,
             )
+            if form_data["chaves"]:
+                result = await client.consulta_chaves(
+                    form_data["chaves"], form_data["folder_path"], **callbacks
+                )
+            else:
+                result = await client.consulta_planilha(
+                    form_data["sheet_path"], form_data["folder_path"], **callbacks
+                )
             self.ledger.finish(
                 "ok", f"Relatório da execução salvo em {result.get('relatorio', '')}"
             )

@@ -39,6 +39,8 @@ class FieldConfig:
     secret_key: Callable[[dict], str | None] | None = None
     # Mensagem quando secret_key devolve None mas há senha para guardar
     secret_key_missing: str = "Preencha a identificação para guardar a senha"
+    # Confere o valor antes de salvar: devolve a mensagem de erro ou None
+    validate: Callable[[str], str | None] | None = None
 
 
 @dataclass
@@ -160,6 +162,27 @@ class TomlEditorDialog:
                 self._loaded_secret_keys.add(key)
                 record[field_cfg.key] = secret
 
+    def _validate(self) -> str | None:
+        """Primeiro erro dos campos com validate, já dizendo onde está."""
+        for cfg in self._config:
+            if isinstance(cfg, SectionConfig):
+                record = self._data.get(cfg.key, {})
+                for field_cfg in cfg.fields:
+                    if field_cfg.validate:
+                        erro = field_cfg.validate(str(record.get(field_cfg.key, "") or ""))
+                        if erro:
+                            return f"{field_cfg.label or field_cfg.key}: {erro}"
+            elif isinstance(cfg, TableConfig):
+                rows = self._data.get(cfg.key, [])
+                for i, record in enumerate(rows if isinstance(rows, list) else [], 1):
+                    for field_cfg in cfg.columns:
+                        if field_cfg.validate:
+                            erro = field_cfg.validate(str(record.get(field_cfg.key, "") or ""))
+                            if erro:
+                                nome = record.get("nome") or f"Linha {i}"
+                                return f"{nome}: {erro}"
+        return None
+
     def _secret_fields(self):
         """Pares (registro, campo) de todos os campos guardados no cofre."""
         for cfg in self._config:
@@ -224,6 +247,11 @@ class TomlEditorDialog:
                     ref_key = f"{cfg.key}.{field_cfg.key}"
                     if ref_key in self._field_refs:
                         self._data[cfg.key][field_cfg.key] = self._field_refs[ref_key].value
+
+        error = self._validate()
+        if error:
+            self._page.show_dialog(ft.SnackBar(ft.Text(error)))
+            return
 
         snapshot = copy.deepcopy(self._data)
         error = self._store_secrets()

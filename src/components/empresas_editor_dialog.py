@@ -4,6 +4,8 @@ Componente de diálogo para edição de lista de empresas armazenada em TOML.
 
 import flet as ft
 
+from utils.documentos import erro_documento, normalizar
+
 try:
     import tomllib
 except ImportError:
@@ -107,9 +109,9 @@ class EmpresasEditorDialog:
         self._load_data()
         selected = []
         for emp in self._data:
-            digits = "".join(ch for ch in str(emp.get("cnpj_cpf", "")) if ch.isdigit())
-            if emp.get("selecionada", False) and digits:
-                selected.append(digits)
+            doc = normalizar(emp.get("cnpj_cpf", ""))
+            if emp.get("selecionada", False) and doc:
+                selected.append(doc)
         return selected
 
     def set_selected(self, index: int, selected: bool):
@@ -137,6 +139,15 @@ class EmpresasEditorDialog:
             print("Erro: tomli_w não está instalado. Execute: pip install tomli-w")
             self._page.pop_dialog()
             return
+
+        # Confere cada CNPJ/CPF antes de gravar: um número errado vira, na
+        # hora de baixar, "CNPJ não aparece na lista" no e-Nota
+        for i, emp in enumerate(self._data, 1):
+            erro = erro_documento(emp.get("cnpj_cpf", ""))
+            if erro:
+                nome = emp.get("nome") or f"Linha {i}"
+                self._page.show_dialog(ft.SnackBar(ft.Text(f"{nome}: {erro}")))
+                return
 
         try:
             self._write()
