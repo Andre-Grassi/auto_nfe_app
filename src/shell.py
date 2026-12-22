@@ -157,7 +157,12 @@ def build_shell(page: ft.Page, log_dir: str) -> ft.Control:
         return [p[3] for p in panels if getattr(p[3], "is_running", False)]
 
     async def close_window():
-        await page.window.destroy()
+        # Não usar window.destroy(): no app compilado ele derruba o processo
+        # (0xC000041D) em vez de encerrar
+        page.window.on_event = None
+        page.window.prevent_close = False
+        page.update()
+        await page.window.close()
 
     async def cancel_and_close(e):
         close_dialog(confirm_close)
