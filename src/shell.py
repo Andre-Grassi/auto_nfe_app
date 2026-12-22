@@ -7,6 +7,7 @@ import flet as ft
 
 import theme as t
 from components.toast import ToastManager
+from utils.dialogs import close_dialog
 from views.nfe import NfePanel
 from views.help import HelpPanel
 from views.nfse import NfsePanel
@@ -159,7 +160,7 @@ def build_shell(page: ft.Page, log_dir: str) -> ft.Control:
         await page.window.destroy()
 
     async def cancel_and_close(e):
-        page.pop_dialog()
+        close_dialog(confirm_close)
         for panel in running_panels():
             panel.handle_cancel(None)
         await close_window()
@@ -171,7 +172,7 @@ def build_shell(page: ft.Page, log_dir: str) -> ft.Control:
             "Fechar agora cancela o download. O que já foi baixado continua na pasta."
         ),
         actions=[
-            ft.TextButton("Continuar baixando", on_click=lambda e: page.pop_dialog()),
+            ft.TextButton("Continuar baixando", on_click=lambda e: close_dialog(confirm_close)),
             ft.TextButton(
                 content=ft.Text("Cancelar e fechar", color=t.STAMP),
                 on_click=cancel_and_close,
@@ -182,13 +183,20 @@ def build_shell(page: ft.Page, log_dir: str) -> ft.Control:
     async def on_window_event(e):
         if e.type != ft.WindowEventType.CLOSE:
             return
-        try:
-            if running_panels():
+        if running_panels():
+            if confirm_close.open:
+                return  # Outro clique no X: a pergunta já está na tela
+            try:
                 page.show_dialog(confirm_close)
                 return
-        except Exception:
-            # Com prevent_close, um erro aqui deixaria a janela sem fechar
-            logging.getLogger(__name__).exception("Erro ao conferir downloads ao fechar")
+            except RuntimeError:
+                return  # A pergunta ainda está saindo da tela; o próximo clique abre
+            except Exception:
+                # Com prevent_close, um erro aqui deixaria a janela sem fechar.
+                # Sem poder perguntar, cancela para nada continuar escondido
+                logging.getLogger(__name__).exception("Erro ao perguntar antes de fechar")
+                for panel in running_panels():
+                    panel.handle_cancel(None)
         await close_window()
 
     page.window.on_event = on_window_event

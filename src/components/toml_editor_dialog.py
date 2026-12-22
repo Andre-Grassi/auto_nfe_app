@@ -10,6 +10,7 @@ import flet as ft
 
 from components.file_input import FileInput, FileType
 from config import credentials
+from utils.dialogs import close_dialog
 
 try:
     import tomllib
@@ -235,7 +236,7 @@ class TomlEditorDialog:
         """Salva dados no arquivo TOML."""
         if tomli_w is None:
             print("Erro: tomli_w não instalado. Execute: pip install tomli-w")
-            self._page.pop_dialog()
+            close_dialog(self._dialog)
             return
 
         # Atualiza dados das seções
@@ -275,13 +276,13 @@ class TomlEditorDialog:
             )
             return
 
-        self._page.pop_dialog()
+        close_dialog(self._dialog)
         if self._on_saved:
             self._on_saved()
 
     def _close(self, e):
         """Fecha o diálogo sem salvar."""
-        self._page.pop_dialog()
+        close_dialog(self._dialog)
 
     def _build_content(self):
         """Constrói o conteúdo do diálogo baseado na configuração."""

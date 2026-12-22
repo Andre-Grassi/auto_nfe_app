@@ -89,8 +89,12 @@ class NfePanel(ft.Column):
                 result = await client.consulta_planilha(
                     form_data["sheet_path"], form_data["folder_path"], **callbacks
                 )
+            report_path = result.get("relatorio")
             self.ledger.finish(
-                "ok", f"Relatório da execução salvo em {result.get('relatorio', '')}"
+                "ok",
+                f"Relatório da execução salvo em {report_path}"
+                if report_path
+                else "Não foi possível salvar o relatório; anote os resultados desta tela.",
             )
             self.toast.success("Download concluído")
 

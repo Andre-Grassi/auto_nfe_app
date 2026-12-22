@@ -42,6 +42,11 @@ try {
     # ETAPA 3: Instalar pacote auto_nfe
     # ============================================
     Write-Host "`n[3/5] Instalando pacote auto_nfe..." -ForegroundColor Cyan
+    # O cache build/ da biblioteca pode guardar arquivos antigos: começa do zero
+    if (Test-Path "..\nfe_automatico\build") {
+        Remove-Item -Recurse -Force "..\nfe_automatico\build"
+    }
+    pip uninstall -y auto-nfe
     pip install ..\nfe_automatico\
     if ($LASTEXITCODE -ne 0) {
         Write-Host "Erro ao instalar auto_nfe" -ForegroundColor Red
@@ -58,6 +63,14 @@ try {
         exit 1
     }
     Write-Host "Build do Flet concluído!" -ForegroundColor Green
+
+    # Trava de segurança: o evento assinado de um cliente nunca pode ir no instalador
+    $leak = Get-ChildItem -Path $buildPath -Recurse -Filter "ciencia_template.xml" -ErrorAction SilentlyContinue
+    if ($leak) {
+        Write-Host "ERRO: ciencia_template.xml (dados de cliente) entrou no build:" -ForegroundColor Red
+        $leak | ForEach-Object { Write-Host $_.FullName -ForegroundColor Red }
+        exit 1
+    }
 
     # ============================================
     # ETAPA 5: Copiar templates para build

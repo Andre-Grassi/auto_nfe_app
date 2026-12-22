@@ -5,6 +5,7 @@ Componente de diálogo para edição de lista de empresas armazenada em TOML.
 import flet as ft
 
 from utils.documentos import erro_documento, normalizar
+from utils.dialogs import close_dialog
 
 try:
     import tomllib
@@ -137,7 +138,7 @@ class EmpresasEditorDialog:
         """Salva dados no arquivo TOML."""
         if tomli_w is None:
             print("Erro: tomli_w não está instalado. Execute: pip install tomli-w")
-            self._page.pop_dialog()
+            close_dialog(self._dialog)
             return
 
         # Confere cada CNPJ/CPF antes de gravar: um número errado vira, na
@@ -158,7 +159,7 @@ class EmpresasEditorDialog:
             )
             return
 
-        self._page.pop_dialog()
+        close_dialog(self._dialog)
         if self._on_saved:
             self._on_saved()
 
@@ -169,7 +170,7 @@ class EmpresasEditorDialog:
 
     def _close(self, e):
         """Fecha o diálogo sem salvar."""
-        self._page.pop_dialog()
+        close_dialog(self._dialog)
 
     def _add_row(self, e):
         """Adiciona uma nova empresa vazia à lista."""
