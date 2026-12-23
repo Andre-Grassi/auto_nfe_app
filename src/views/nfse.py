@@ -34,6 +34,8 @@ class NfsePanel(ft.Column):
             "Cancelar", icon=ft.Icons.CLOSE, on_click=self.handle_cancel, color=t.STAMP
         )
         self.cancel_btn.visible = False
+        self.missing_text = ft.Text("", size=t.SIZE_BODY, color=t.MUTED, expand=True)
+        self.form.on_refresh = self._show_missing
         self.ledger = RunLedger(
             "empresas",
             format_id=format_cnpj,
@@ -53,9 +55,10 @@ class NfsePanel(ft.Column):
                 spacing=6,
             ),
             t.sheet(self.form),
-            ft.Row([self.download_btn, self.cancel_btn], spacing=12),
+            ft.Row([self.download_btn, self.cancel_btn, self.missing_text], spacing=16),
             self.ledger,
         ]
+        self._show_missing()
 
     @property
     def is_running(self) -> bool:
@@ -152,11 +155,21 @@ class NfsePanel(ft.Column):
         self.cancel_btn.disabled = True
         self.cancel_btn.update()
 
+    def _show_missing(self):
+        """Diz ao lado do botão o que ainda falta preencher."""
+        self.missing_text.value = "" if self.is_running else self.form.missing()
+        try:
+            self.missing_text.update()
+        except RuntimeError:
+            pass  # A tela ainda não foi aberta
+
     def _set_running(self, running: bool):
         self.download_btn.disabled = running
         self.cancel_btn.visible = running
         self.cancel_btn.disabled = False
         self.form.disabled = running
+        self.form.opacity = 0.55 if running else 1
+        self.missing_text.visible = not running
         try:
             self.update()
         except RuntimeError:

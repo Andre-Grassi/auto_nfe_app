@@ -34,6 +34,9 @@ class FieldConfig:
     width: int | None = None
     file_picker: bool = False  # Adiciona botão para selecionar arquivo
     folder_picker: bool = False  # Adiciona botão para selecionar pasta
+    extensions: list[str] | None = None  # Extensões mostradas ao escolher o arquivo
+    optional: bool = False  # Arquivo ou pasta que pode ficar vazio
+    icon: Any = None  # Ícone da linha de arquivo ou pasta
     # Se definido, o valor fica no Gerenciador de Credenciais do Windows, e
     # não no .toml. Recebe o registro (seção ou linha) e devolve a chave do
     # cofre, ou None se o registro ainda não tem como ser identificado.
@@ -95,7 +98,7 @@ class TomlEditorDialog:
         self._file_path = file_path
         self._config = config or []
         self._data: dict[str, Any] = {}
-        self._field_refs: dict[str, ft.TextField] = {}  # Referências para campos de seção
+        self._field_refs: dict[str, ft.TextField | FileInput] = {}  # Referências para campos de seção
         self._table_lists: dict[str, ft.Column] = {}  # Referências para listas de tabela
 
         # Container principal do conteúdo
@@ -111,7 +114,7 @@ class TomlEditorDialog:
             title=ft.Text(title, size=18, weight=ft.FontWeight.W_500),
             content=ft.Container(
                 content=self._content,
-                width=650,
+                width=700,
                 height=450,
             ),
             actions=[
@@ -307,15 +310,9 @@ class TomlEditorDialog:
 
             # Se tem file_picker ou folder_picker, usa FileInput
             if field_cfg.file_picker or field_cfg.folder_picker:
-                file_type = FileType.FOLDER if field_cfg.folder_picker else FileType.FILE
-                file_input = FileInput(
-                    page=self._page,
-                    label=field_cfg.label or field_cfg.key,
-                    file_type=file_type,
-                )
+                file_input = self._file_input(field_cfg, section_data)
                 fields_column.controls.append(file_input)
-                file_input.value = str(section_data.get(field_cfg.key, ""))
-                self._field_refs[ref_key] = file_input.text_field
+                self._field_refs[ref_key] = file_input
             else:
                 text_field = ft.TextField(
                     label=field_cfg.label or field_cfg.key,
@@ -448,19 +445,7 @@ class TomlEditorDialog:
         for field_cfg in cfg.columns:
             # Se tem file_picker ou folder_picker, usa FileInput
             if field_cfg.file_picker or field_cfg.folder_picker:
-                file_type = FileType.FOLDER if field_cfg.folder_picker else FileType.FILE
-                file_input = FileInput(
-                    page=self._page,
-                    label=field_cfg.label or field_cfg.key,
-                    file_type=file_type,
-                )
-                file_input.value = str(row_data.get(field_cfg.key, ""))
-                # Registra callback de mudança no text_field interno
-                file_input.text_field.on_change = (
-                    lambda e, idx=index, c=cfg, f=field_cfg: self._update_table_field(
-                        c.key, idx, f.key, e.control.value
-                    )
-                )
+                file_input = self._file_input(field_cfg, row_data, cfg.key, index)
                 if field_cfg.expand:
                     file_input.expand = True
                 elif field_cfg.width:
@@ -502,132 +487,90 @@ class TomlEditorDialog:
         )
 
     def _create_multirow_table_entry(self, cfg: TableConfig, index: int, row_data: dict) -> ft.Control:
-        """Cria uma entrada de tabela com múltiplas linhas visuais."""
-        rows = []
+        """Cria uma entrada com os textos em cima e cada arquivo na própria linha."""
         cols_per_row = cfg.columns_per_row or 3
-        
-        # Primeira linha: checkbox + primeiras colunas + botão delete
-        first_row_controls = []
-        
-        if cfg.checkbox:
-            checkbox = ft.Checkbox(
-                value=row_data.get(cfg.checkbox_field, False),
-                on_change=lambda e, idx=index, c=cfg: self._update_table_field(
-                    c.key, idx, c.checkbox_field, e.control.value
-                ),
-            )
-            first_row_controls.append(checkbox)
-        
-        # Divide colunas em chunks
-        column_chunks = [
-            cfg.columns[i:i + cols_per_row]
-            for i in range(0, len(cfg.columns), cols_per_row)
-        ]
-        
-        # Primeira chunk na primeira linha
-        for field_cfg in column_chunks[0]:
-            # Se tem file_picker ou folder_picker, usa FileInput
-            if field_cfg.file_picker or field_cfg.folder_picker:
-                file_type = FileType.FOLDER if field_cfg.folder_picker else FileType.FILE
-                file_input = FileInput(
-                    page=self._page,
-                    label=field_cfg.label or field_cfg.key,
-                    file_type=file_type,
-                )
-                file_input.value = str(row_data.get(field_cfg.key, ""))
-                file_input.text_field.on_change = (
-                    lambda e, idx=index, c=cfg, f=field_cfg: self._update_table_field(
-                        c.key, idx, f.key, e.control.value
-                    )
-                )
-                file_input.expand = True
-                first_row_controls.append(file_input)
-            else:
-                text_field = ft.TextField(
+        texts = [f for f in cfg.columns if not (f.file_picker or f.folder_picker)]
+        pickers = [f for f in cfg.columns if f.file_picker or f.folder_picker]
+        rows = []
+
+        for start in range(0, len(texts), cols_per_row):
+            controls = [
+                ft.TextField(
                     value=str(row_data.get(field_cfg.key, "")),
                     label=field_cfg.label,
                     expand=True,
                     border_color=ft.Colors.OUTLINE_VARIANT,
                     password=field_cfg.password,
                     can_reveal_password=field_cfg.password,
-                    on_change=lambda e, idx=index, c=cfg, f=field_cfg: self._update_table_field(
-                        c.key, idx, f.key, e.control.value
+                    on_change=lambda e, f=field_cfg: self._update_table_field(
+                        cfg.key, index, f.key, e.control.value
                     ),
                 )
-                first_row_controls.append(text_field)
-        
-        # Botão delete na primeira linha
-        delete_btn = ft.IconButton(
-            icon=ft.Icons.DELETE_OUTLINE,
-            icon_color=ft.Colors.RED_400,
-            tooltip="Remover",
-            on_click=lambda e, idx=index, c=cfg: self._remove_table_row(c, idx),
-        )
-        first_row_controls.append(delete_btn)
-        
-        rows.append(
-            ft.Row(
-                first_row_controls,
-                spacing=10,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            )
-        )
-        
-        # Linhas adicionais para o resto das colunas
-        for chunk in column_chunks[1:]:
-            row_controls = []
-            # Espaço para alinhar com checkbox
-            if cfg.checkbox:
-                row_controls.append(ft.Container(width=40))
-            
-            for field_cfg in chunk:
-                # Se tem file_picker ou folder_picker, usa FileInput
-                if field_cfg.file_picker or field_cfg.folder_picker:
-                    file_type = FileType.FOLDER if field_cfg.folder_picker else FileType.FILE
-                    file_input = FileInput(
-                        page=self._page,
-                        label=field_cfg.label or field_cfg.key,
-                        file_type=file_type,
-                    )
-                    file_input.value = str(row_data.get(field_cfg.key, ""))
-                    file_input.text_field.on_change = (
-                        lambda e, idx=index, c=cfg, f=field_cfg: self._update_table_field(
-                            c.key, idx, f.key, e.control.value
-                        )
-                    )
-                    file_input.expand = True
-                    row_controls.append(file_input)
-                else:
-                    text_field = ft.TextField(
-                        value=str(row_data.get(field_cfg.key, "")),
-                        label=field_cfg.label,
-                        expand=True,
-                        border_color=ft.Colors.OUTLINE_VARIANT,
-                        password=field_cfg.password,
-                        can_reveal_password=field_cfg.password,
-                        on_change=lambda e, idx=index, c=cfg, f=field_cfg: self._update_table_field(
-                            c.key, idx, f.key, e.control.value
+                for field_cfg in texts[start : start + cols_per_row]
+            ]
+            if start == 0:
+                if cfg.checkbox:
+                    controls.insert(
+                        0,
+                        ft.Checkbox(
+                            value=row_data.get(cfg.checkbox_field, False),
+                            on_change=lambda e: self._update_table_field(
+                                cfg.key, index, cfg.checkbox_field, e.control.value
+                            ),
                         ),
                     )
-                    row_controls.append(text_field)
-            
-            # Espaço para alinhar com botão delete
-            row_controls.append(ft.Container(width=40))
-            
+                controls.append(
+                    ft.IconButton(
+                        icon=ft.Icons.DELETE_OUTLINE,
+                        icon_color=ft.Colors.RED_400,
+                        tooltip="Remover",
+                        on_click=lambda e: self._remove_table_row(cfg, index),
+                    )
+                )
             rows.append(
                 ft.Row(
-                    row_controls,
-                    spacing=10,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls, spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER
                 )
             )
-        
+
+        rows.extend(self._file_input(f, row_data, cfg.key, index) for f in pickers)
+
         return ft.Container(
-            content=ft.Column(rows, spacing=15),
+            content=ft.Column(
+                rows, spacing=10, horizontal_alignment=ft.CrossAxisAlignment.STRETCH
+            ),
             bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH,
             border_radius=8,
-            padding=ft.Padding(left=10, right=10, top=8, bottom=8),
+            padding=ft.Padding(left=10, right=10, top=12, bottom=12),
         )
+
+    def _file_input(
+        self,
+        field_cfg: FieldConfig,
+        record: dict,
+        table_key: str | None = None,
+        index: int = 0,
+    ) -> FileInput:
+        """Linha clicável de arquivo ou pasta, já com o valor do registro.
+
+        Em tabelas, cada mudança vai direto para a linha; em seções, o valor é
+        lido só ao salvar.
+        """
+        file_input = FileInput(
+            page=self._page,
+            label=field_cfg.label or field_cfg.key,
+            file_type=FileType.FOLDER if field_cfg.folder_picker else FileType.FILE,
+            icon=field_cfg.icon,
+            extensions=field_cfg.extensions,
+            compact=True,
+            optional=field_cfg.optional,
+        )
+        file_input.value = str(record.get(field_cfg.key, ""))
+        if table_key is not None:
+            file_input.on_change = lambda value: self._update_table_field(
+                table_key, index, field_cfg.key, value
+            )
+        return file_input
 
     def _update_table_field(self, table_key: str, index: int, field: str, value: Any):
         """Atualiza um campo de uma linha da tabela."""

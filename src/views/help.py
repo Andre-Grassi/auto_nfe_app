@@ -243,7 +243,8 @@ class HelpPanel(ft.Column):
                         "Em **NF-e de entrada**, clique em **Editar empresas** e adicione uma "
                         "linha por cliente: nome, CNPJ/CPF, o certificado A1 (.pfx), a senha "
                         "do certificado e a pasta onde salvar os XMLs. Se o cliente manda "
-                        "as chaves em planilha, cadastre também o caminho dela.",
+                        "as chaves em planilha, escolha também a planilha. Clique em qualquer "
+                        "ponto da linha para abrir a janela de escolha.",
                         "Em **NFS-e**, clique em **Editar acesso salvo** e informe o usuário e "
                         "a senha do escritório no e-Nota e a pasta onde salvar os arquivos.",
                         "Ainda em **NFS-e**, clique em **Editar lista** e cadastre as empresas "
@@ -287,8 +288,8 @@ class HelpPanel(ft.Column):
                     [
                         "Confira o **Acesso ao e-Nota**. Ele vem preenchido com o acesso salvo.",
                         "Escolha o **Período**. **Mês passado** já vem marcado, porque é o "
-                        "período do fechamento; use **Este mês** ou digite as datas para "
-                        "outro intervalo.",
+                        "período do fechamento; use **Este mês** ou clique numa data para "
+                        "abrir o calendário.",
                         "Marque as **Empresas**. **Marcar todas** e **Limpar** ajudam em listas "
                         "longas, e a seleção fica guardada para a próxima vez.",
                         "Em **O que baixar**, escolha **Relatório de notas (PDF)**, **Notas em "

@@ -9,6 +9,7 @@ except ImportError:
     import tomli as tomllib
 
 import theme as t
+from components.date_input import DATE_FORMAT, DateInput
 from components.empresas_editor_dialog import EmpresasEditorDialog
 from components.file_input import FileInput, FileType
 from components.run_ledger import format_cnpj
@@ -19,9 +20,8 @@ from components.toml_editor_dialog import (
 )
 from config import credentials
 from utils.documentos import normalizar
+from utils.pendencias import frase_do_que_falta
 from config.paths import PROFILE_PATH, EMPRESAS_NFSE_PATH
-
-DATE_FORMAT = "%d/%m/%Y"
 
 # Valores do modelo criado na primeira execução: não preenchem o formulário
 _PLACEHOLDERS = {"SEU_USUARIO_NFSE", "SUA_SENHA_NFSE"}
@@ -48,6 +48,8 @@ class NfseWebForm(ft.Column):
         """
         super().__init__(spacing=24)
         self._page = page
+        # Chamado sem argumentos quando algo muda (a tela mostra o que falta)
+        self.on_refresh = None
 
         # ====== Acesso ao e-Nota ======
         self.profile_editor = TomlEditorDialog(
@@ -77,16 +79,20 @@ class NfseWebForm(ft.Column):
             ],
             on_saved=self._load_profile,
         )
-        self.usuario_input = t.text_field("Usuário do e-Nota", expand=True)
+        self.usuario_input = t.text_field(
+            "Usuário do e-Nota", expand=True, on_change=self._form_changed
+        )
         self.senha_input = t.text_field(
-            "Senha", password=True, can_reveal_password=True, expand=True
+            "Senha",
+            password=True,
+            can_reveal_password=True,
+            expand=True,
+            on_change=self._form_changed,
         )
 
         # ====== Período ======
-        self.data_inicial_input = t.text_field("De", hint_text="dd/mm/aaaa", expand=True)
-        self.data_final_input = t.text_field("Até", hint_text="dd/mm/aaaa", expand=True)
-        self.date_picker_inicial = self._date_picker(self.data_inicial_input)
-        self.date_picker_final = self._date_picker(self.data_final_input)
+        self.data_inicial_input = self._date_input("De")
+        self.data_final_input = self._date_input("Até")
         self._period_buttons = {
             "anterior": self._period_chip("Mês passado", previous_month),
             "atual": self._period_chip("Este mês", current_month),
@@ -104,16 +110,18 @@ class NfseWebForm(ft.Column):
 
         # ====== O que baixar ======
         self.check_relatorio = ft.Checkbox(
-            label="Relatório de notas (PDF)", value=True, active_color=t.LEDGER
+            label="Relatório de notas (PDF)", value=True, active_color=t.LEDGER, on_change=self._form_changed
         )
         self.check_nota = ft.Checkbox(
-            label="Notas em XML", value=False, active_color=t.LEDGER
+            label="Notas em XML", value=False, active_color=t.LEDGER, on_change=self._form_changed
         )
         self.download_folder_input = FileInput(
             self._page,
             label="Salvar em",
             icon=ft.Icons.FOLDER_OPEN_OUTLINED,
             file_type=FileType.FOLDER,
+            hint="Pasta onde os arquivos baixados ficam",
+            on_refresh=self._form_changed,
         )
 
         self.controls = [
@@ -133,8 +141,8 @@ class NfseWebForm(ft.Column):
                         ft.Row(list(self._period_buttons.values()), spacing=8),
                         ft.Row(
                             [
-                                self._date_row(self.data_inicial_input, self.date_picker_inicial),
-                                self._date_row(self.data_final_input, self.date_picker_final),
+                                self.data_inicial_input,
+                                self.data_final_input,
                             ],
                             spacing=16,
                         ),
@@ -186,34 +194,16 @@ class NfseWebForm(ft.Column):
         )
         return ft.Column([header, body], spacing=10)
 
-    def _date_picker(self, field: ft.TextField) -> ft.DatePicker:
-        def on_change(e):
-            if e.control.value:
-                field.value = e.control.value.strftime(DATE_FORMAT)
-                field.update()
-                self._highlight_period(None)
-
-        # Limites entre 1980 e 2100 evitam erro de astimezone no Windows
-        return ft.DatePicker(
-            on_change=on_change,
-            first_date=datetime.datetime(1980, 1, 1),
-            last_date=datetime.datetime(2100, 12, 31),
+    def _date_input(self, label: str) -> DateInput:
+        field = DateInput(
+            self._page,
+            label,
+            # Data escolhida à mão: nenhum atalho de período fica marcado
+            on_change=lambda _: self._highlight_period(None),
+            on_refresh=self._form_changed,
         )
-
-    def _date_row(self, field: ft.TextField, picker: ft.DatePicker) -> ft.Row:
-        return ft.Row(
-            [
-                field,
-                ft.IconButton(
-                    icon=ft.Icons.CALENDAR_MONTH_OUTLINED,
-                    icon_color=t.LEDGER,
-                    tooltip="Escolher no calendário",
-                    on_click=lambda _: self._page.show_dialog(picker),
-                ),
-            ],
-            expand=True,
-            spacing=4,
-        )
+        field.expand = True
+        return field
 
     def _period_chip(self, label: str, period_fn) -> ft.OutlinedButton:
         return ft.OutlinedButton(
@@ -230,7 +220,6 @@ class NfseWebForm(ft.Column):
         self.data_inicial_input.value = start.strftime(DATE_FORMAT)
         self.data_final_input.value = end.strftime(DATE_FORMAT)
         self._highlight_period(period_fn)
-        self._safe_update(self.data_inicial_input, self.data_final_input)
 
     def _highlight_period(self, period_fn):
         """Destaca o atalho de período em uso (nenhum se a data foi digitada)."""
@@ -308,6 +297,7 @@ class NfseWebForm(ft.Column):
             marked = len(self.empresas_editor.get_selected_cnpj_cpf())
             self._companies_count.value = f"{marked} de {total} marcadas para baixar"
         self._safe_update(self._companies_count)
+        self._form_changed()
 
     # ====== Acesso salvo ======
 
@@ -335,6 +325,30 @@ class NfseWebForm(ft.Column):
         if folder:
             self.download_folder_input.value = folder
         self._safe_update(self)
+        self._form_changed()
+
+    # ====== O que falta ======
+
+    def _form_changed(self, e=None):
+        if self.on_refresh:
+            self.on_refresh()
+
+    def missing(self) -> str:
+        """Frase com o que falta preencher ("" quando está tudo pronto)."""
+        items = []
+        if not (self.usuario_input.value or "").strip():
+            items.append(("usuário", "informar o usuário do e-Nota"))
+        if not (self.senha_input.value or "").strip():
+            items.append(("senha", "informar a senha do e-Nota"))
+        if not self.data_inicial_input.value or not self.data_final_input.value:
+            items.append(("período", "escolher o período"))
+        if not self.empresas_editor.get_selected_cnpj_cpf():
+            items.append(("empresas", "marcar ao menos uma empresa"))
+        if not self.check_relatorio.value and not self.check_nota.value:
+            items.append(("o que baixar", "escolher o que baixar"))
+        if not self.download_folder_input.value.strip():
+            items.append(("pasta", "escolher a pasta"))
+        return frase_do_que_falta(items)
 
     # ====== Validação ======
 
@@ -348,7 +362,7 @@ class NfseWebForm(ft.Column):
         """
         errors = []
 
-        def check(field: ft.TextField, message: str | None):
+        def check(field: ft.TextField | DateInput | FileInput, message: str | None):
             field.error = message
             self._safe_update(field)
             if message:
@@ -369,7 +383,7 @@ class NfseWebForm(ft.Column):
 
         folder = (self.download_folder_input.value or "").strip()
         check(
-            self.download_folder_input.text_field,
+            self.download_folder_input,
             None if folder else "Escolha onde salvar",
         )
 

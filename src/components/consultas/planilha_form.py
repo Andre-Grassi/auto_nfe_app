@@ -9,7 +9,12 @@ except ImportError:
 
 import theme as t
 from components.consultas.chaves import ler_chaves, resumo
-from components.file_input import FileInput, FileType
+from components.file_input import (
+    CERTIFICATE_EXTENSIONS,
+    SHEET_EXTENSIONS,
+    FileInput,
+    FileType,
+)
 from components.toml_editor_dialog import (
     TomlEditorDialog,
     TableConfig,
@@ -17,6 +22,7 @@ from components.toml_editor_dialog import (
 )
 from config import credentials
 from utils.documentos import erro_documento, normalizar
+from utils.pendencias import frase_do_que_falta
 from config.paths import EMPRESAS_NFE_PATH
 
 # CNPJ do modelo criado na primeira execução: não é uma empresa de verdade
@@ -34,6 +40,8 @@ class PlanilhaForm(ft.Column):
         super().__init__(spacing=16)
         self._page = page
         self._profiles: list[dict] = []
+        # Chamado sem argumentos quando algo muda (a tela mostra o que falta)
+        self.on_refresh = None
 
         # Editor das empresas (empresas_nfe.toml)
         self.profile_editor = TomlEditorDialog(
@@ -44,13 +52,12 @@ class PlanilhaForm(ft.Column):
                 TableConfig(
                     key="empresas",
                     label="Empresas",
-                    columns_per_row=3,  # Divide em 2 linhas visuais
+                    columns_per_row=3,  # Arquivos e pasta vão embaixo, um por linha
                     columns=[
                         FieldConfig(key="nome", label="Nome", expand=True),
                         FieldConfig(
                             key="cnpj_cpf", label="CNPJ/CPF", width=150, validate=erro_documento
                         ),
-                        FieldConfig(key="caminho_certificado", label="Certificado", file_picker=True),
                         FieldConfig(
                             key="senha",
                             label="Senha do certificado",
@@ -65,8 +72,22 @@ class PlanilhaForm(ft.Column):
                                 "a senha do certificado"
                             ),
                         ),
-                        FieldConfig(key="caminho_relacao", label="Planilha", file_picker=True),
-                        FieldConfig(key="pasta_xml", label="Pasta dos XMLs", folder_picker=True),
+                        FieldConfig(
+                            key="caminho_certificado",
+                            label="Certificado A1",
+                            file_picker=True,
+                            extensions=CERTIFICATE_EXTENSIONS,
+                            icon=ft.Icons.BADGE_OUTLINED,
+                        ),
+                        FieldConfig(
+                            key="caminho_relacao",
+                            label="Planilha com as chaves (opcional)",
+                            file_picker=True,
+                            extensions=SHEET_EXTENSIONS,
+                            optional=True,
+                            icon=ft.Icons.TABLE_CHART_OUTLINED,
+                        ),
+                        FieldConfig(key="pasta_xml", label="Salvar XMLs em", folder_picker=True),
                     ],
                 ),
             ],
@@ -89,17 +110,33 @@ class PlanilhaForm(ft.Column):
         )
 
         # --- Campos ---
-        self.cnpj_cpf_input = t.text_field("CNPJ ou CPF do destinatário", expand=True)
+        self.cnpj_cpf_input = t.text_field(
+            "CNPJ ou CPF do destinatário", expand=True, on_change=self._form_changed
+        )
         self.password_input = t.text_field(
-            "Senha do certificado", password=True, can_reveal_password=True, expand=True
+            "Senha do certificado",
+            password=True,
+            can_reveal_password=True,
+            expand=True,
+            on_change=self._form_changed,
         )
         self.cert_input = FileInput(
-            self._page, label="Certificado A1 (.pfx)", icon=ft.Icons.BADGE_OUTLINED
+            self._page,
+            label="Certificado A1",
+            icon=ft.Icons.BADGE_OUTLINED,
+            pick_text="Escolher certificado",
+            hint="Arquivo .pfx ou .p12 da empresa",
+            extensions=CERTIFICATE_EXTENSIONS,
+            on_refresh=self._form_changed,
         )
         self.sheet_input = FileInput(
             self._page,
-            label="Planilha com as chaves de acesso",
+            label="Planilha com as chaves",
             icon=ft.Icons.TABLE_CHART_OUTLINED,
+            pick_text="Escolher planilha",
+            hint="Excel, LibreOffice ou CSV",
+            extensions=SHEET_EXTENSIONS,
+            on_refresh=self._form_changed,
         )
 
         # --- Chaves digitadas, coladas ou lidas pelo leitor de código de barras ---
@@ -142,6 +179,8 @@ class PlanilhaForm(ft.Column):
             label="Salvar XMLs em",
             icon=ft.Icons.FOLDER_OPEN_OUTLINED,
             file_type=FileType.FOLDER,
+            hint="Pasta onde os arquivos baixados ficam",
+            on_refresh=self._form_changed,
         )
 
         self.controls = [
@@ -170,6 +209,30 @@ class PlanilhaForm(ft.Column):
         self._set_source("digitar")
         self._reload_profiles(auto_select=True)
 
+    # ====== O que falta ======
+
+    def _form_changed(self, e=None):
+        if self.on_refresh:
+            self.on_refresh()
+
+    def missing(self) -> str:
+        """Frase com o que falta preencher ("" quando está tudo pronto)."""
+        items = []
+        if not (self.cnpj_cpf_input.value or "").strip():
+            items.append(("CNPJ ou CPF", "informar o CNPJ ou CPF"))
+        if not (self.password_input.value or "").strip():
+            items.append(("senha", "informar a senha do certificado"))
+        if not self.cert_input.value.strip() or self.cert_input.error:
+            items.append(("certificado", "escolher o certificado"))
+        if self._source == "planilha":
+            if not self.sheet_input.value.strip() or self.sheet_input.error:
+                items.append(("planilha", "escolher a planilha"))
+        elif not (self.keys_input.value or "").strip():
+            items.append(("chaves de acesso", "digitar ou colar as chaves de acesso"))
+        if not self.folder_input.value.strip():
+            items.append(("pasta", "escolher a pasta dos XMLs"))
+        return frase_do_que_falta(items)
+
     # ====== Origem das chaves ======
 
     def _source_chip(self, label: str, source: str) -> ft.OutlinedButton:
@@ -195,6 +258,7 @@ class PlanilhaForm(ft.Column):
             self.update()
         except RuntimeError:
             pass
+        self._form_changed()
 
     def _on_keys_changed(self, e=None):
         """Atualiza a contagem enquanto o usuário digita ou cola."""
@@ -206,6 +270,7 @@ class PlanilhaForm(ft.Column):
             self.keys_summary.update()
         except RuntimeError:
             pass
+        self._form_changed()
 
     def _clear_keys(self, e=None):
         self.keys_input.value = ""
@@ -270,6 +335,7 @@ class PlanilhaForm(ft.Column):
             self.update()
         except RuntimeError:
             pass
+        self._form_changed()
 
     # ====== Validação ======
 
@@ -277,7 +343,7 @@ class PlanilhaForm(ft.Column):
         """Tira a pontuação do CNPJ/CPF (mantém letras do CNPJ alfanumérico)."""
         return normalizar(value)
 
-    def _set_field_error(self, field: ft.TextField, message: str | None):
+    def _set_field_error(self, field: ft.TextField | FileInput, message: str | None):
         """Mostra a mensagem de erro embaixo do campo (ou limpa)."""
         field.error = message
         try:
@@ -295,7 +361,7 @@ class PlanilhaForm(ft.Column):
         """
         errors = []
 
-        def check(field: ft.TextField, message: str | None):
+        def check(field: ft.TextField | FileInput, message: str | None):
             self._set_field_error(field, message)
             if message:
                 errors.append(message)
@@ -304,7 +370,7 @@ class PlanilhaForm(ft.Column):
 
         cert = (self.cert_input.value or "").strip()
         check(
-            self.cert_input.text_field,
+            self.cert_input,
             "Escolha o certificado" if not cert
             else None if os.path.isfile(cert)
             else "Certificado não encontrado nesse caminho",
@@ -318,7 +384,7 @@ class PlanilhaForm(ft.Column):
         if self._source == "planilha":
             sheet = (self.sheet_input.value or "").strip()
             check(
-                self.sheet_input.text_field,
+                self.sheet_input,
                 "Escolha a planilha" if not sheet
                 else None if os.path.isfile(sheet)
                 else "Planilha não encontrada nesse caminho",
@@ -337,7 +403,7 @@ class PlanilhaForm(ft.Column):
                 check(self.keys_input, "Digite, cole ou leia ao menos uma chave")
 
         check(
-            self.folder_input.text_field,
+            self.folder_input,
             None if (self.folder_input.value or "").strip() else "Escolha onde salvar os XMLs",
         )
 

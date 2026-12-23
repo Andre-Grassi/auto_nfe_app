@@ -14,8 +14,12 @@ INK = "#1C2A36"  # Texto principal: tinta azul-petróleo
 MUTED = "#5B6B66"  # Texto secundário
 RULE = "#B9CBBE"  # Pauta do livro: bordas e divisórias
 LEDGER = "#1E5A47"  # Verde-livro: ações principais e seleção
+LEDGER_DEEP = "#123B2E"  # Base dos botões cheios
 LEDGER_SOFT = "#DCE8E0"  # Fundo do item selecionado
+LEDGER_WASH = "#F1F6F2"  # Fundo do campo que falta escolher
 STAMP = "#A3291F"  # Carimbo: erros e cancelamento
+STAMP_SOFT = "#F3DAD6"  # Fundo do ícone de um campo com erro
+STAMP_WASH = "#FBF1EF"  # Fundo de um campo com erro
 AMBER = "#A8700F"  # Espera da SEFAZ e "só resumo"
 
 # ====== Tipografia ======
@@ -92,19 +96,63 @@ def text_field(label: str, **kwargs) -> ft.TextField:
     return ft.TextField(**defaults)
 
 
-def primary_button(text: str, icon=None, on_click=None) -> ft.FilledButton:
+class KeyButton(ft.Container):
+    """Botão com base mais escura, como uma tecla: parece clicável antes do clique."""
+
+    def __init__(self, text: str, icon=None, on_click=None, compact: bool = False, large: bool = False):
+        super().__init__()
+        self._text = ft.Text(
+            text, font_family=DISPLAY, size=16 if large else 15, weight=ft.FontWeight.W_600
+        )
+        self._compact = compact
+        self._large = large
+        self._edge = LEDGER_DEEP
+        self._button = ft.FilledButton(content=self._text, icon=icon, on_click=on_click)
+        self.content = self._button
+        self.border_radius = 7
+        self.set_look(text, primary=True)
+
+    def set_look(self, text: str, primary: bool):
+        """Cheio para a próxima ação; contornado para trocar o que já está feito."""
+        self._text.value = text
+        self._edge = LEDGER_DEEP if primary else RULE
+        side = 26 if self._large else 14 if self._compact else 20
+        height = 18 if self._large else 11 if self._compact else 15
+        self._button.style = ft.ButtonStyle(
+            bgcolor={
+                ft.ControlState.DISABLED: RULE,
+                ft.ControlState.DEFAULT: LEDGER if primary else "#FFFFFF",
+            },
+            color={
+                ft.ControlState.DISABLED: MUTED,
+                ft.ControlState.DEFAULT: SHEET if primary else LEDGER,
+            },
+            icon_color={
+                ft.ControlState.DISABLED: MUTED,
+                ft.ControlState.DEFAULT: SHEET if primary else LEDGER,
+            },
+            side=None if primary else ft.BorderSide(1.5, LEDGER),
+            shape=ft.RoundedRectangleBorder(radius=7),
+            padding=ft.Padding(left=side, right=side, top=height, bottom=height),
+        )
+        self._apply_edge()
+
+    def _apply_edge(self):
+        # Desligado, o botão perde a base: não há o que apertar
+        self.shadow = (
+            None
+            if self.disabled
+            else ft.BoxShadow(blur_radius=0, color=self._edge, offset=ft.Offset(0, 3))
+        )
+
+    def before_update(self):
+        super().before_update()
+        self._apply_edge()
+
+
+def primary_button(text: str, icon=None, on_click=None) -> KeyButton:
     """Botão da ação principal da tela."""
-    return ft.FilledButton(
-        content=ft.Text(text, font_family=DISPLAY, size=15, weight=ft.FontWeight.W_600),
-        icon=icon,
-        on_click=on_click,
-        style=ft.ButtonStyle(
-            bgcolor={ft.ControlState.DISABLED: RULE, ft.ControlState.DEFAULT: LEDGER},
-            color={ft.ControlState.DISABLED: MUTED, ft.ControlState.DEFAULT: SHEET},
-            shape=ft.RoundedRectangleBorder(radius=6),
-            padding=ft.Padding(left=22, right=22, top=16, bottom=16),
-        ),
-    )
+    return KeyButton(text, icon=icon, on_click=on_click, large=True)
 
 
 def quiet_button(text: str, icon=None, on_click=None, color: str = LEDGER) -> ft.TextButton:

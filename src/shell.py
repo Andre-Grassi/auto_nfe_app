@@ -24,6 +24,11 @@ def build_shell(page: ft.Page, log_dir: str) -> ft.Control:
     page.title = "Auto NFe"
     page.theme_mode = ft.ThemeMode.LIGHT
     page.theme = t.build_theme()
+    # Calendário e textos do próprio Flet em português
+    brasil = ft.Locale("pt", "BR")
+    page.locale_configuration = ft.LocaleConfiguration(
+        supported_locales=[brasil], current_locale=brasil
+    )
     page.bgcolor = t.PAPER
     page.padding = 0
     page.window.min_width = 960
