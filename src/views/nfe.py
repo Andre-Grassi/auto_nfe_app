@@ -4,11 +4,14 @@ import threading
 import flet as ft
 
 from auto_nfe import ClientNfe, CancelledException
+from auto_nfe.nfe.quota import KeyQuota
 
 import theme as t
 from components.consultas.planilha_form import PlanilhaForm
 from components.run_ledger import RunLedger, format_chave
 from components.toast import ToastManager
+from config.paths import QUOTA_PATH
+from utils.trava import RunInProgress, RunLock
 
 logger = logging.getLogger(__name__)
 
@@ -71,12 +74,15 @@ class NfePanel(ft.Column):
             self._page.run_task(self._async(self.ledger.add_item), chave, status, detail)
 
         doc = form_data["cnpj_cpf"]
+        lock = RunLock("nfe", "app")
         try:
+            lock.acquire()
             client = ClientNfe(
                 cnpj=doc if len(doc) == 14 else "",
                 cpf=doc if len(doc) == 11 else "",
                 cert_pfx_path=form_data["cert_path"],
                 cert_password=form_data["password"],
+                quota=KeyQuota(QUOTA_PATH),
             )
             callbacks = dict(
                 callback_progress=on_progress,
@@ -105,6 +111,8 @@ class NfePanel(ft.Column):
             self.ledger.finish(
                 "cancelado", "O que já foi baixado continua na pasta."
             )
+        except RunInProgress as e:
+            self.ledger.finish("erro", str(e))
         except ValueError as e:
             # Erros de dados (planilha sem a coluna, CNPJ inválido)
             self.ledger.finish("erro", str(e))
@@ -115,6 +123,7 @@ class NfePanel(ft.Column):
                 message = "Não foi possível abrir o certificado. Confira a senha."
             self.ledger.finish("erro", message)
         finally:
+            lock.release()
             self._cancel_event = None
             self._set_running(False)
 

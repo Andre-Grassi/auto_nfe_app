@@ -12,6 +12,7 @@ from components.consultas.nfse_web_form import NfseWebForm, DATE_FORMAT
 from components.run_ledger import RunLedger, format_cnpj
 from components.toast import ToastManager
 from config.paths import CHROME_PROFILE_PATH
+from utils.trava import RunInProgress, RunLock
 
 logger = logging.getLogger(__name__)
 
@@ -113,7 +114,9 @@ class NfsePanel(ft.Column):
                 callback_item=make_item_callback(phase),
             )
 
+        lock = RunLock("nfse", "app")
         try:
+            lock.acquire()
             for phase, method_name in phases:
                 self.ledger.set_status(
                     "Gerando relatórios de notas..." if phase == "Relatório"
@@ -126,6 +129,8 @@ class NfsePanel(ft.Column):
 
         except CancelledException:
             self.ledger.finish("cancelado", "O que já foi baixado continua na pasta.")
+        except RunInProgress as e:
+            self.ledger.finish("erro", str(e))
         except PermissionError as e:
             # Login recusado pelo portal
             self.ledger.finish("erro", str(e))
@@ -133,6 +138,7 @@ class NfsePanel(ft.Column):
             logger.exception("Erro na consulta de NFS-e")
             self.ledger.finish("erro", str(e))
         finally:
+            lock.release()
             self._cancel_event = None
             self._set_running(False)
 

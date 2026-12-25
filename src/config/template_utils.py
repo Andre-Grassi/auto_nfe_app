@@ -60,7 +60,7 @@ def ensure_config_file(config_path: str | Path, template_name: str) -> bool:
 
 # Linhas de exemplo que modelos antigos criavam. Se continuam exatamente como
 # vieram, não são empresas de verdade: ficavam marcadas e iam para a consulta.
-_SAMPLE_COMPANIES = {
+SAMPLE_COMPANIES = {
     ("Empresa Exemplo", "00000000000000"),
     ("Empresa A", "00000000000000"),
     ("Empresa B", "00000000000001"),
@@ -87,7 +87,7 @@ def remove_sample_companies(config_path: str | Path) -> int:
     rows = data.get("empresas", [])
     kept = [
         row for row in rows
-        if (str(row.get("nome", "")), str(row.get("cnpj_cpf", ""))) not in _SAMPLE_COMPANIES
+        if (str(row.get("nome", "")), str(row.get("cnpj_cpf", ""))) not in SAMPLE_COMPANIES
     ]
     if len(kept) == len(rows):
         return 0

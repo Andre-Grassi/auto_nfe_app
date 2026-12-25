@@ -87,6 +87,9 @@ try {
     
     Write-Host "Templates copiados para: $templatesDest" -ForegroundColor Green
 
+    # CLI para agentes de IA e scripts (autonfe.exe)
+    & "$PSScriptRoot\cli\build_cli.ps1"
+
     # ============================================
     # ETAPA 6: Compilar instalador
     # ============================================

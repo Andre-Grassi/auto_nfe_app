@@ -13,20 +13,7 @@ if sys.stderr and hasattr(sys.stderr, "reconfigure"):
     except Exception:
         pass
 
-# Compatibilidade com Python 3.12+ (distutils foi removido do stdlib)
-# Precisa vir ANTES de qualquer import que use undetected_chromedriver
-import types
-
-try:
-    from distutils.version import LooseVersion  # noqa: F401
-except ImportError:
-    from packaging.version import Version as LooseVersion
-
-    # Cria módulo fake distutils.version para bibliotecas que ainda usam
-    distutils_version = types.ModuleType("distutils.version")
-    distutils_version.LooseVersion = LooseVersion
-    sys.modules["distutils"] = types.ModuleType("distutils")
-    sys.modules["distutils.version"] = distutils_version
+import utils.compat  # noqa: F401  (antes de tudo que use undetected_chromedriver)
 
 import flet as ft
 import asyncio

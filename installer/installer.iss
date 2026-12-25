@@ -33,12 +33,25 @@ WizardStyle=modern
 ; Privilegios de admin para instalação de pré-requisitos se necessário
 PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
+; Avisa o Windows que o PATH mudou
+ChangesEnvironment=yes
 
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "cli"; Description: "Permitir que assistentes de IA e scripts usem o comando autonfe"; GroupDescription: "Linha de comando:"
+
+[InstallDelete]
+; Atualização: tira os arquivos da versão anterior, senão bibliotecas antigas ficam misturadas
+; com as novas. São só pastas do programa; os dados do usuário ficam em %APPDATA%.
+; Só apaga se o Auto NFe já estiver na pasta escolhida (ela pode ter um "data" de outra coisa).
+Type: filesandordirs; Name: "{app}\cli"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\data"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\DLLs"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\Lib"; Check: IsUpgrade
+Type: filesandordirs; Name: "{app}\site-packages"; Check: IsUpgrade
 
 [Files]
 ; Copia todos os arquivos do build para o diretório de instalação
@@ -66,6 +79,14 @@ Filename: "{tmp}\vc_redist.x64.exe"; Parameters: "/quiet /norestart"; StatusMsg:
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+#include "cli\path.iss"
+
+// O Auto NFe já está instalado na pasta escolhida?
+function IsUpgrade: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\{#MyAppExeName}'));
+end;
+
 // Verifica se WebView2 Runtime está instalado
 function IsWebView2Installed: Boolean;
 var

@@ -3,11 +3,6 @@ import os
 
 import flet as ft
 
-try:
-    import tomllib
-except ImportError:
-    import tomli as tomllib
-
 import theme as t
 from components.date_input import DATE_FORMAT, DateInput
 from components.empresas_editor_dialog import EmpresasEditorDialog
@@ -19,12 +14,10 @@ from components.toml_editor_dialog import (
     FieldConfig,
 )
 from config import credentials
+from config.empresas import acesso_enota
 from utils.documentos import normalizar
 from utils.pendencias import frase_do_que_falta
 from config.paths import PROFILE_PATH, EMPRESAS_NFSE_PATH
-
-# Valores do modelo criado na primeira execução: não preenchem o formulário
-_PLACEHOLDERS = {"SEU_USUARIO_NFSE", "SUA_SENHA_NFSE"}
 
 
 def previous_month(today: datetime.date) -> tuple[datetime.date, datetime.date]:
@@ -304,26 +297,14 @@ class NfseWebForm(ft.Column):
     def _load_profile(self):
         """Preenche usuário, senha e pasta com o acesso salvo em profile.toml."""
         try:
-            with open(PROFILE_PATH, "rb") as f:
-                nfse_data = tomllib.load(f).get("nfse", {})
-        except (FileNotFoundError, tomllib.TOMLDecodeError):
-            return
+            access = acesso_enota()
+        except ValueError:
+            return  # Arquivo danificado: o editor de acesso avisa
 
-        def real(value: str) -> str:
-            value = str(value or "")
-            # Ignora os valores de exemplo e caminhos de exemplo do modelo
-            if value in _PLACEHOLDERS or value.startswith("C:\\caminho"):
-                return ""
-            return value
-
-        self.usuario_input.value = real(nfse_data.get("usuario"))
-        # Senha vem do cofre do Windows (o .toml antigo pode ainda ter uma)
-        self.senha_input.value = credentials.get_secret(credentials.ENOTA_KEY) or real(
-            nfse_data.get("senha")
-        )
-        folder = real(nfse_data.get("pasta_relatorio"))
-        if folder:
-            self.download_folder_input.value = folder
+        self.usuario_input.value = access["usuario"]
+        self.senha_input.value = access["senha"]
+        if access["pasta"]:
+            self.download_folder_input.value = access["pasta"]
         self._safe_update(self)
         self._form_changed()
 

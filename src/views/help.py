@@ -316,6 +316,22 @@ class HelpPanel(ft.Column):
                 _problems(),
             ),
             _block(
+                "Usar com um assistente de IA",
+                "Um assistente que roda comandos neste computador, como o Claude Code, pode "
+                "fazer os downloads com as empresas e senhas já salvas aqui.",
+                _steps(
+                    [
+                        "Peça, por exemplo: **Use o comando autonfe para baixar as NFS-e de "
+                        "novembro. Leia antes o autonfe guia.**",
+                        "Antes de baixar, o assistente consegue mostrar o plano: empresas, "
+                        "período e pasta. Confira antes de autorizar.",
+                        "O assistente não recebe as senhas. O limite de 20 consultas por hora "
+                        "da SEFAZ é dividido entre ele e o app, e os dois não baixam o mesmo "
+                        "tipo de nota ao mesmo tempo.",
+                    ]
+                ),
+            ),
+            _block(
                 "Ainda com dúvida",
                 None,
                 _rich(

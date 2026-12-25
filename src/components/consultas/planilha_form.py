@@ -2,13 +2,8 @@ import os
 
 import flet as ft
 
-try:
-    import tomllib
-except ImportError:
-    import tomli as tomllib
-
 import theme as t
-from components.consultas.chaves import ler_chaves, resumo
+from utils.chaves import ler_chaves, resumo
 from components.file_input import (
     CERTIFICATE_EXTENSIONS,
     SHEET_EXTENSIONS,
@@ -21,12 +16,10 @@ from components.toml_editor_dialog import (
     FieldConfig,
 )
 from config import credentials
+from config.empresas import empresas_nfe, senha_certificado
 from utils.documentos import erro_documento, normalizar
 from utils.pendencias import frase_do_que_falta
 from config.paths import EMPRESAS_NFE_PATH
-
-# CNPJ do modelo criado na primeira execução: não é uma empresa de verdade
-_PLACEHOLDER_CNPJ = "00000000000000"
 
 
 class PlanilhaForm(ft.Column):
@@ -279,17 +272,11 @@ class PlanilhaForm(ft.Column):
     # ====== Empresas ======
 
     def _get_profiles(self) -> list[dict]:
-        """Carrega lista de empresas do arquivo TOML, sem o modelo de exemplo."""
+        """Carrega as empresas salvas, sem o modelo de exemplo."""
         try:
-            with open(EMPRESAS_NFE_PATH, "rb") as f:
-                data = tomllib.load(f)
+            return empresas_nfe()
         except Exception:
             return []
-        return [
-            p
-            for p in data.get("empresas", [])
-            if self._clean_cnpj_cpf(str(p.get("cnpj_cpf", ""))) != _PLACEHOLDER_CNPJ
-        ]
 
     def _reload_profiles(self, auto_select: bool = False):
         """Atualiza as opções do seletor depois de editar as empresas."""
@@ -322,10 +309,7 @@ class PlanilhaForm(ft.Column):
     def _fill_from_profile(self, profile: dict):
         """Preenche os campos com os dados da empresa."""
         self.cnpj_cpf_input.value = profile.get("cnpj_cpf", "")
-        # Senha vem do cofre do Windows (o .toml antigo pode ainda ter uma)
-        self.password_input.value = credentials.get_secret(
-            credentials.certificate_key(profile.get("cnpj_cpf", ""))
-        ) or (profile.get("senha", "") if credentials.is_real_password(profile.get("senha")) else "")
+        self.password_input.value = senha_certificado(profile)
         self.cert_input.value = profile.get("caminho_certificado", "")
         self.sheet_input.value = profile.get("caminho_relacao", "")
         # Empresa com planilha cadastrada abre na planilha; sem ela, na digitação

@@ -65,5 +65,8 @@ PROFILE_PATH = get_appdata_file_path("profile.toml")
 EMPRESAS_NFSE_PATH = get_appdata_file_path("empresas_nfse.toml")
 EMPRESAS_NFE_PATH = get_appdata_file_path("empresas_nfe.toml")
 
+# Consultas feitas à SEFAZ na última hora (o app e a CLI dividem o limite)
+QUOTA_PATH = get_appdata_file_path("consultas_sefaz.json")
+
 # Chrome Profile (for nfse web)
 CHROME_PROFILE_PATH = get_appdata_file_path("chrome_profile_nfse")
