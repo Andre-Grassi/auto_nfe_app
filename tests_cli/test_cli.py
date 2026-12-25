@@ -180,6 +180,18 @@ def test_companies_skip_the_sample(app, run):
     assert [e["cnpj_cpf"] for e in body["dados"]["nfe"]] == [CNPJ_A, CNPJ_B, CNPJ_C]
 
 
+def test_blank_rows_are_not_companies(app, run):
+    """Listas antigas podem ter linhas vazias, deixadas por "Adicionar Empresa"."""
+    blank = "\n[[empresas]]\nnome = ''\ncnpj_cpf = ' '\nselecionada = true\n"
+    for path in (paths.EMPRESAS_NFE_PATH, paths.EMPRESAS_NFSE_PATH):
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(blank * 3)
+    _, body, _ = run("empresas")
+    assert [len(body["dados"][k]) for k in ("nfe", "nfse")] == [3, 2]
+    _, body, _ = run("status")
+    assert len(body["dados"]["nfe"]["empresas"]) == 3 and body["dados"]["nfse"]["empresas"] == 2
+
+
 def test_damaged_settings(app, run):
     write(paths.EMPRESAS_NFE_PATH, "empresas = [")
     code, body, _ = run("empresas")

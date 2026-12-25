@@ -16,6 +16,11 @@ def normalizar(valor: str) -> str:
     return re.sub(r"[^0-9A-Za-z]", "", str(valor or "")).upper()
 
 
+def linha_em_branco(empresa: dict) -> bool:
+    """True se a linha não tem nome nem CNPJ/CPF: não é uma empresa."""
+    return not (str(empresa.get("nome") or "").strip() or normalizar(empresa.get("cnpj_cpf", "")))
+
+
 def _dv(base: str, pesos: list[int]) -> int:
     total = sum((ord(c) - 48) * p for c, p in zip(base, pesos))
     resto = total % 11

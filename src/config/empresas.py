@@ -5,7 +5,7 @@ import tomllib
 from config import credentials
 from config.paths import EMPRESAS_NFE_PATH, EMPRESAS_NFSE_PATH, PROFILE_PATH
 from config.template_utils import SAMPLE_COMPANIES
-from utils.documentos import normalizar
+from utils.documentos import linha_em_branco, normalizar
 
 # CNPJ do modelo criado na primeira execução: não é uma empresa de verdade
 _PLACEHOLDER_CNPJ = "00000000000000"
@@ -30,6 +30,7 @@ def _companies(path: str) -> list[dict]:
         for row in _read(path).get("empresas", [])
         if normalizar(row.get("cnpj_cpf", "")) != _PLACEHOLDER_CNPJ
         and (str(row.get("nome", "")), str(row.get("cnpj_cpf", ""))) not in SAMPLE_COMPANIES
+        and not linha_em_branco(row)
     ]
 
 
