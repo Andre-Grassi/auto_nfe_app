@@ -5,13 +5,20 @@ com o número da linha, separada por uma pauta, e o texto ao lado. Os nomes
 de botões e campos aparecem em negrito, exatamente como estão nas telas.
 """
 
+import logging
+import os
 import re
+import webbrowser
+from pathlib import Path
 from typing import Callable
 
 import flet as ft
 
 import theme as t
 from components.run_ledger import _stamp
+from config.paths import TUTORIAL_PATH
+
+logger = logging.getLogger(__name__)
 
 # Índices das telas no trilho (ver shell.py)
 NFE_SCREEN = 0
@@ -70,6 +77,71 @@ def _steps(items: list[str]) -> ft.Container:
         bgcolor=t.SHEET,
         border=ft.Border.all(1, t.RULE),
         border_radius=8,
+    )
+
+
+def _open_tutorial(e=None):
+    """Abre o vídeo no programa de vídeo do Windows, ou no navegador se não houver."""
+    try:
+        os.startfile(TUTORIAL_PATH)  # noqa: S606 - abre o player padrão do Windows
+    except OSError:
+        logger.exception("Não foi possível abrir o vídeo no player padrão")
+        webbrowser.open(Path(TUTORIAL_PATH).as_uri())
+
+
+def _video() -> ft.Container:
+    """Linha clicável do vídeo: a imagem com o botão de tocar e o que ele mostra."""
+    cover = ft.Stack(
+        [
+            ft.Image(src="tutorial.png", width=256, height=144, fit=ft.BoxFit.COVER),
+            ft.Container(
+                content=ft.Container(
+                    content=ft.Icon(ft.Icons.PLAY_ARROW, color=t.SHEET, size=34),
+                    bgcolor=t.LEDGER,
+                    border_radius=28,
+                    width=56,
+                    height=56,
+                    alignment=ft.Alignment.CENTER,
+                ),
+                width=256,
+                height=144,
+                alignment=ft.Alignment.CENTER,
+            ),
+        ],
+        width=256,
+        height=144,
+    )
+    return ft.Container(
+        content=ft.Row(
+            [
+                ft.Container(
+                    cover,
+                    border=ft.Border.all(1, t.RULE),
+                    border_radius=6,
+                    clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+                ),
+                ft.Column(
+                    [
+                        t.section("Veja em 1 minuto e meio"),
+                        t.hint(
+                            "O caminho completo das duas rotinas, com narração e legendas. "
+                            "Abre no programa de vídeo do Windows."
+                        ),
+                        ft.Row([t.KeyButton("Assistir ao vídeo", on_click=_open_tutorial)]),
+                    ],
+                    spacing=10,
+                    expand=True,
+                ),
+            ],
+            spacing=20,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+        ),
+        bgcolor=t.SHEET,
+        border=ft.Border.all(1, t.RULE),
+        border_radius=8,
+        padding=16,
+        ink=True,
+        on_click=_open_tutorial,
     )
 
 
@@ -235,6 +307,7 @@ class HelpPanel(ft.Column):
                 ],
                 spacing=6,
             ),
+            _video(),
             _block(
                 "Na primeira vez",
                 "Cadastre os dados de cada cliente. O app lembra de tudo nas próximas vezes.",

@@ -70,3 +70,9 @@ QUOTA_PATH = get_appdata_file_path("consultas_sefaz.json")
 
 # Chrome Profile (for nfse web)
 CHROME_PROFILE_PATH = get_appdata_file_path("chrome_profile_nfse")
+
+# Vídeo da tela Como usar. Parte deste arquivo, e não do executável: no app
+# compilado, os assets ficam junto do código extraído
+TUTORIAL_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "tutorial.mp4"
+)
